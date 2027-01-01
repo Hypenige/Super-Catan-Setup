@@ -1,13 +1,11 @@
 {
- "about": "Boxes owned, per the owner: every 6th edition (2025) expansion except Explorers & Pirates.",
+ "about": "Boxes owned, confirmed by the owner. All 6th edition (2025).",
  "owned_sets": [
   "base",
   "base_5_6",
   "seafarers",
   "seafarers_5_6",
   "cities_knights",
-  "cities_knights_5_6",
-  "traders_barbarians",
-  "traders_barbarians_5_6"
+  "cities_knights_5_6"
  ]
 }
