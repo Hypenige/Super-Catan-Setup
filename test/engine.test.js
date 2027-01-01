@@ -1,26 +1,27 @@
 // node test/engine.test.js  - setup rules, game invariants, repeatability
 const C = require('../src/engine.js'), assert = require('assert');
 let boards = 0, states = 0; const seenAct = {};
-const SHAPES = process.argv[2] ? process.argv[2].split(',') : ['70w', 70, 63], HOME = ['main', 'treasure', 'desert', 'ring'];
-for (const size of SHAPES) for (const kind of [1, 2, 3, 4, 0].concat(parseInt(size) === 70 && size !== '70w' ? [] : HOME)) for (const players of [3, 4, 6]) {
-  const opt = typeof kind === 'string' ? { size, mode: kind, islands: 0, players, ck: players !== 4 } : { size, islands: kind, players, ck: players !== 4 }, home = HOME.includes(kind);
+const SHAPES = process.argv[2] ? process.argv[2].split(',') : ['70w', 70, 63, 19, 30], HOME = ['main', 'treasure', 'desert', 'ring'];
+for (const size of SHAPES) for (const kind of C.BASE[size] ? ['base'] : [1, 2, 3, 4, 0].concat(parseInt(size) === 70 && size !== '70w' ? [] : HOME)) for (const players of +size === 19 ? [3, 4, 3.5, 4.5] : +size === 30 ? [5, 6, 5.5, 6.5] : [3, 4, 6]) {
+  const opt = kind === 'base' ? { size, mode: 'base', islands: 0, players: Math.floor(players), ck: players % 1 > 0 } : typeof kind === 'string' ? { size, mode: kind, islands: 0, players, ck: players !== 4 } : { size, islands: kind, players, ck: players !== 4 }, home = HOME.includes(kind);
   for (let s = 1; s <= 3; s++) {
     const b = C.generate(opt, s * 77 + parseInt(size), 1500); boards++;
     if (parseInt(size) === 70) for (let t = 0; t < 8; t++) assert.strictEqual(b.terr.filter(x => x === t).length, C.SUPPLY.terrain[t], 'every hex used');
     b.num.forEach((n, i) => { if (n === 2 || n === 12) C.geometry(size).C[i].n.forEach(j => assert(b.num[j] !== 2 && b.num[j] !== 12, '2s and 12s never touch')); });
     assert.deepStrictEqual(C.check(b), [], JSON.stringify(opt));
     assert.deepStrictEqual(C.generate(opt, s * 77 + parseInt(size), 1500), b, 'same seed, same board');
-    if (opt.ck && size !== 70 && size !== '70') b.ports.forEach(p => assert(!C.onTrack(C.geometry(size), C.geometry(size).E[p.e]), 'port on the barbarian track'));
-    assert(home ? b.ports.length >= 7 && new Set(b.ports.map(p => p.t)).size === 6 : b.ports.length === 11, 'ports placed: ' + b.ports.length);
+    if (opt.ck && kind !== 'base' && size !== 70 && size !== '70') b.ports.forEach(p => assert(!C.onTrack(C.geometry(size), C.geometry(size).E[p.e]), 'port on the barbarian track'));
+    assert(home ? b.ports.length >= 7 && new Set(b.ports.map(p => p.t)).size === 6 : b.ports.length === (+size === 19 ? 9 : 11), 'ports placed: ' + b.ports.length);
     const P = C.prepare(b, opt.ck, opt), g = C.geometry(size);
     if (home) { // the main island really is one piece of land, and everything else is cut off from it
       const reg = k => b.isl.map((q, i) => q === k ? i : -1).filter(i => i >= 0); for (let k = 0; k < b.islands; k++) { const cells = reg(k), seen = new Set([cells[0]]), st = [cells[0]]; while (st.length) for (const n of g.C[st.pop()].n) if (b.isl[n] === k && !seen.has(n)) { seen.add(n); st.push(n); } assert.strictEqual(seen.size, cells.length, kind + ' region in one piece'); }
       b.ports.forEach(p => assert(g.E[p.e].c.some(c => b.isl[c] === 0), 'ports are on the main island'));
     }
+    if (kind === 'base') { assert.deepStrictEqual([0, 1, 2, 3, 4, 5, 6, 7].map(t => b.terr.filter(x => x === t).length), C.BASE[size].terrain); b.ports.forEach(p => assert(g.E[p.e].c.length === 1, 'base ports face the border')); assert.strictEqual(C.TARGET(opt), opt.ck ? 13 : 10); }
     for (let k = 0; k < 3; k++) {
       const watch = d => {
         if (home) for (const p of d.pl) assert(p.starts.every(v => g.V[v].c.every(c => b.isl[c] <= 0)), 'starts only on the main island');
-        states++;
+        states++; if (kind === 'base') assert(d.pl.every(p => p.ships === 0), 'no ships without Seafarers');
         for (let i = 0; i < 8; i++) { let t = d.bank[i]; for (const p of d.pl) { assert(p.h[i] >= 0, 'negative card'); t += p.h[i]; } assert(d.bank[i] >= 0); assert.strictEqual(t, d.cap[i], 'cards are conserved'); }
         for (const p of d.pl) {
           assert(p.city.length <= 4 && p.roads <= 15 && p.ships <= 15, 'piece limits'); if (!opt.ck) assert(p.set.length <= 5);
@@ -51,6 +52,9 @@ for (const [size, n] of [['70w', 9], [63, 8]]) { const f = C.frame(size, false),
   assert(k.Base === 6 && k.Side === 2 && k.Double <= 4 && k.Single <= 6); assert.strictEqual(C.frame(size, true).filter(x => x.kind === 'Barbarians').length, 1);
   const a = n - 1, outer = [[-a - 1.33, -4], [a + 1.33, -4], [a + 4.66, 6.16], [a + 4.66, 11.84], [a + 1.33, 22], [-a - 1.33, 22], [-a - 4.66, 11.84], [-a - 4.66, 6.16]];
   assert(Math.abs(f.reduce((s, x) => s + area(x.p), 0) + C.geometry(size).C.length * 6 - area(outer)) < 3, 'border closes up: ' + (f.reduce((s, x) => s + area(x.p), 0) + C.geometry(size).C.length * 6 - area(outer))); }
+for (const size of [19, 30]) for (const ck of [false, true]) { const f = C.frame(size, ck), g = C.geometry(size); assert.strictEqual(f.filter(x => x.kind === 'Small').length, size === 30 ? 4 : 0); assert.strictEqual(f.filter(x => x.kind === 'Base').length, ck ? 5 : 6);
+  if (!ck) { const h = size === 19 ? 12 : 18, dy = size === 19 ? 10 : 13, m = size === 19 ? 6.667 : 7.667, outer = [[-3.333, -4], [3.333, -4], [m, h / 2], [3.333, h + 4], [-3.333, h + 4], [-m, h / 2]]; const gap = f.reduce((s, x) => s + area(x.p), 0) + g.C.length * 6 - area(outer); assert(Math.abs(gap) < .3, 'base border closes up: ' + gap); }
+  const inner = new Set(f.flatMap(x => x.p.map(q => q.map(v => Math.round(v * 100) / 100 + 0).join()))); g.V.forEach(v => { if (g.C.length && v.c.length < 3) assert(inner.has(v.x + ',' + v.y) || inner.has(v.x + ',' + v.y), 'border follows the coast at ' + v.x + ',' + v.y); }); }
 // fairness measures
 assert(Math.abs(C.gapOf([10, 5, 5], 0) - .5) < 1e-9); assert.strictEqual(C.gapOf([10, 10, 10], 1), 0);
 { const mk = (wins, gap) => { const s = C.emptyStats(4); s.games = 4000; s.wins = wins; s.gap = gap * 4000; for (let v = 0; v < 8; v++) { s.spotN[v] = 4000; s.spotW[v] = 1000; } return s; }, even = [1000, 1000, 1000, 1000];
@@ -59,6 +63,6 @@ assert(Math.abs(C.gapOf([10, 5, 5], 0) - .5) < 1e-9); assert.strictEqual(C.gapOf
   const lop = mk(even, .3); lop.spotW[0] = 2000; lop.spotW[1] = 0; assert(C.unfairness(lop) > C.unfairness(mk(even, .3)), 'lopsided starts score as less fair');
   const opt = { size: 70, islands: 3, players: 6, ck: true }, b = C.generate(opt, 5, 1500), s = C.simulate(b, opt, 200, 1); assert(Object.keys(s.spotN).length > 25, 'starts move around'); assert.strictEqual(Object.values(s.spotN).reduce((a, x) => a + x, 0), 200 * 12);
   assert.deepStrictEqual(C.merge(C.simulate(b, opt, 50, 1), C.simulate(b, opt, 50, 51)).spotN, C.simulate(b, opt, 100, 1).spotN); }
-for (const k of ['raid', 'lost', 'chase', 'displace', 'move', 'alchemy', 'invention', 'diplomacy', 'intrigue', 'merchant', 'treason']) assert(seenAct[k] > 0, 'never happened in any test game: ' + k);
+if (SHAPES.some(s => !C.BASE[s])) for (const k of ['raid', 'lost', 'chase', 'displace', 'move', 'alchemy', 'invention', 'diplomacy', 'intrigue', 'merchant', 'treason']) assert(seenAct[k] > 0, 'never happened in any test game: ' + k);
 console.log('happened in test games:', JSON.stringify(seenAct));
 console.log(`ok: ${boards} boards legal and repeatable, ${states} game turns checked`);

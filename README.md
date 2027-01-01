@@ -7,12 +7,26 @@ Six scenarios, from one big island to a main island with smaller ones you sail t
 ## Use it
 
 1. Download [`fair-catan.html`](fair-catan.html) and double-click it. It opens in Chrome, Edge or Firefox. Nothing to install, and it works offline.
-2. Choose players, a scenario and whether you play Cities & Knights, then press **Find a fair board**.
+2. Choose players and a scenario, then press **Find a fair board**. Under **More options**, tick the expansions you're playing with.
 3. Print the result and build it. The picture shows where each border piece goes, including the barbarian track.
 
 **Wide, all 70 hexes** is the official Seafarers 5-6 border made one hex wider, using two single border pieces from the base 5-6 box that the official layout leaves over. The fit was worked out from rulebook diagrams, so trust your real pieces over the picture. **Official, 63 hexes** is the rulebook's own border.
 
+## Expansions
+
+Ticking or unticking a box changes the board, the pieces and the rules the bots play by.
+
+| Seafarers | Cities & Knights | Board | Points to win |
+|---|---|---|---|
+| on | on or off | 70 or 63 hexes, any scenario below | see the scenario table |
+| off | off | Base game: 19 hexes for 3-4 players, 30 for 5-6 | 10 |
+| off | on | The same base board, with the barbarian border piece | 13 |
+
+Without Seafarers there are no ships, sea or gold, and the ports are the ones printed on the base border, in the rulebook's fixed order. The bots always use the 5-6 player paired turns with 5 or 6 players.
+
 ## Scenarios
+
+These need Seafarers.
 
 | Scenario | Where you start | Bonus for your first settlement in each new area | Points to win (with Cities & Knights) |
 |---|---|---|---|

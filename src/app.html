@@ -18,6 +18,7 @@ h1{font-size:24px;line-height:1.2;margin:0 0 8px;text-wrap:balance}
 h2{font-size:20px;line-height:1.3;margin:0 0 8px;text-wrap:balance}
 p{margin:0 0 16px;max-width:68ch}.soft{color:var(--soft)}.small{font-size:14px}
 label{font-weight:600;font-size:14px;display:block;margin:0 0 4px}
+fieldset{border:0;margin:4px 0 8px;padding:0;display:flex;flex-wrap:wrap;gap:0 24px}legend{font-weight:600;font-size:14px;padding:0}
 select{width:100%;min-width:96px;height:40px;padding:0 8px;font:inherit;color:inherit;background:var(--paper);border:1px solid var(--line);border-radius:8px}
 .check{display:flex;gap:8px;align-items:center;font-size:16px;min-height:40px;margin:0}.check input{width:20px;height:20px;accent-color:var(--main);margin:0}
 button{font:inherit;font-weight:600;height:40px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;touch-action:manipulation}
@@ -41,14 +42,15 @@ text{font-family:inherit}#seats text{fill:var(--ink);font-size:14px;font-variant
   <h1>Fair Catan boards</h1>
   <div class="opts">
     <div><label for="players">Players</label><select id="players"><option>3</option><option>4</option><option>5</option><option selected>6</option></select></div>
-    <div><label for="size">Board shape</label><select id="size"><option value="70w" selected>Wide, all 70 hexes</option><option value="63">Official, 63 hexes</option></select></div>
-    <div><label for="mode">Scenario</label><select id="mode"></select></div>
+    <div id="shape"><label for="size">Board shape</label><select id="size"><option value="70w" selected>Wide, all 70 hexes</option><option value="63">Official, 63 hexes</option></select></div>
+    <div id="scene"><label for="mode">Scenario</label><select id="mode"></select></div>
     <div id="many"><label for="islands">Islands</label><select id="islands"><option value="2">Two</option><option value="3" selected>Three</option><option value="4">Four</option><option value="0">Two or three</option></select></div>
-    <label class="check" for="ck"><input type="checkbox" id="ck" checked>Cities &amp; Knights</label>
     <button class="go" id="go">Find a fair board</button>
   </div>
   <p class="small soft" id="about"></p>
-  <details><summary>More options</summary><div class="opts">
+  <details><summary>More options</summary>
+  <fieldset><legend>Expansions</legend><label class="check" for="sea"><input type="checkbox" id="sea" checked>Seafarers</label><label class="check" for="ck"><input type="checkbox" id="ck" checked>Cities &amp; Knights</label></fieldset>
+  <div class="opts">
     <div><label for="depth">Search</label><select id="depth"><option value="0">Quick</option><option value="1" selected>Normal</option><option value="2">Deep</option></select></div>
     <div><label for="cores">Processor cores</label><select id="cores"></select></div>
     <button id="one">Draw one without testing</button>
@@ -96,9 +98,10 @@ const ABOUT = {
   desert: 'Everyone starts on the main island. Cross the desert wall or sail to reach new land.',
   ring: 'Everyone starts on the ring. Sail across the lagoon to the gold island in the middle.',
   islands: 'Islands of similar size. Start on any of them, then settle the others for bonus points.',
+  base: 'The original board, with no ships, sea or gold. 19 hexes for 3 or 4 players, 30 for 5 or 6.',
   one: 'The classic game on one huge island. You can start anywhere.'
 };
-function options() { const mode = $('mode').value; return { players: +$('players').value, mode, islands: mode === 'islands' ? +$('islands').value : 0, size: $('size').value, ck: $('ck').checked }; }
+function options() { const sea = $('sea').checked, mode = sea ? $('mode').value : 'base', players = +$('players').value; return { players, mode, islands: mode === 'islands' ? +$('islands').value : 0, size: sea ? $('size').value : players > 4 ? '30' : '19', ck: $('ck').checked }; }
 const seed = () => (Math.random() * 2147483647) | 0;
 function busy(on) { $('go').textContent = on ? 'Stop' : 'Find a fair board'; $('prog').hidden = !on; for (const k of ['one', 'test', 'open', 'save']) $(k).disabled = on; }
 function progress(total) { let n = 0; const t0 = performance.now(); return g => { n += g; $('fill').style.width = 100 * n / total + '%'; const s = (performance.now() - t0) / 1000; $('eta').textContent = s > 3 ? `About ${left((total - n) * s / n)} left` : 'Starting…'; }; }
@@ -143,14 +146,14 @@ function show(b, opt, s, done) {
 }
 function boardSVG(b, s, ck) {
   const g = Catan.geometry(b.size), S = 20, H = S / Math.sqrt(3), X = x => x * S, Y = y => y * H; let o = '';
-  const fr = Catan.frame(b.size, ck);
+  const fr = Catan.frame(b.size, ck), base = !!Catan.BASE[b.size];
   (fr || []).forEach(f => {
     const P = f.p.map(q => X(q[0]).toFixed(1) + ',' + Y(q[1]).toFixed(1)).join(' '), bar = f.kind === 'Barbarians';
     o += `<polygon points="${P}" fill="${bar ? '#1d5c66' : 'var(--frame)'}" stroke="var(--panel)" stroke-width="1.4" stroke-linejoin="round"/>`;
     if (!bar) return;
     const T = f.track.map(q => [X(q[0]), Y(q[1])]); o += `<polyline points="${T.map(q => q.join(',')).join(' ')}" fill="none" stroke="#fffdf8" stroke-width=".8" stroke-dasharray="2 2"/>`;
     T.forEach((q, i) => { const end = i === 0 || i === T.length - 1; o += `<circle cx="${q[0]}" cy="${q[1]}" r="${end ? 4.2 : 2.6}" fill="${end ? '#f0c9a8' : '#fffdf8'}"/>`; });
-    o += `<text x="${T[0][0]}" y="${T[0][1] + 2}" text-anchor="middle" font-size="5.4" font-weight="700" fill="#1f2b2d">S</text><text x="${T[7][0]}" y="${T[7][1] + 2}" text-anchor="middle" font-size="5.4" font-weight="700" fill="#1f2b2d">E</text><text x="${X(f.track[3][0]) + 2}" y="${Y(20.95)}" text-anchor="middle" font-size="6.4" font-weight="700" fill="#fff">Barbarians</text>`;
+    o += `<text x="${T[0][0]}" y="${T[0][1] + 2}" text-anchor="middle" font-size="5.4" font-weight="700" fill="#1f2b2d">S</text><text x="${T[7][0]}" y="${T[7][1] + 2}" text-anchor="middle" font-size="5.4" font-weight="700" fill="#1f2b2d">E</text>${base ? '' : `<text x="${X(f.track[3][0]) + 2}" y="${Y(20.95)}" text-anchor="middle" font-size="6.4" font-weight="700" fill="#fff">Barbarians</text>`}`;
   });
   const home = Catan.MODES[Catan.modeKey(b)].home, hex = c => c.v.map(v => X(g.V[v].x).toFixed(1) + ',' + Y(g.V[v].y).toFixed(1)).join(' ');
   g.C.forEach((c, i) => { const t = b.terr[i]; o += `<polygon points="${hex(c)}" fill="${t === 7 ? 'var(--sea)' : COLORS[t]}" stroke="var(--panel)" stroke-width="${t === 7 ? .6 : 1.6}"/>`; });
@@ -166,11 +169,12 @@ function boardSVG(b, s, ck) {
     o += `<circle cx="${x}" cy="${y}" r="6.4" fill="${hi ? '#a8260f' : '#154750'}" stroke="#fffdf8" stroke-width="1"/><text x="${x}" y="${y + 2.2}" text-anchor="middle" font-size="6.2" font-weight="700" fill="#fff">${Math.round(100 * p)}</text>`;
   }
   (fr || []).forEach(f => { // name each border piece along its outer edge
-    if (f.kind === 'Barbarians') return; const xs = f.p.map(q => q[0]), ys = f.p.map(q => q[1]), mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2, sx = Math.sign(mx), sy = my < 9 ? -1 : 1, tall = f.kind === 'Base' && Math.max(...ys) - Math.min(...ys) > 5;
+    if (base || f.kind === 'Barbarians') return; const xs = f.p.map(q => q[0]), ys = f.p.map(q => q[1]), mx = (Math.min(...xs) + Math.max(...xs)) / 2, my = (Math.min(...ys) + Math.max(...ys)) / 2, sx = Math.sign(mx), sy = my < 9 ? -1 : 1, tall = f.kind === 'Base' && Math.max(...ys) - Math.min(...ys) > 5;
     const [lx, ly] = f.kind === 'Side' ? [sx * (g.w + 1), 9] : tall ? [sx * (g.w - .26), 9 + sy * 7.66] : [mx, 9 + sy * 12.5], x = X(lx), y = Y(ly);
     o += `<text x="${x}" y="${y + 2}" text-anchor="middle" font-size="5.6" font-weight="600" fill="#fff"${tall ? ` transform="rotate(${-60 * sx * sy} ${x} ${y})"` : ''}>${f.kind}</text>`;
   });
   const w = (fr ? g.w + 2.9 : g.w) * S + (fr ? 2 : 12), rows = Catan.SIZES[b.size].length, top = fr ? Y(-4) - 2 : Y(-2) - 12, h = (fr ? Y(ck ? 23.56 : 22) + 2 : Y(3 * (rows - 1) + 2) + 12) - top;
+  if (base) { const q = fr.flatMap(f => f.p), xs = q.map(c => X(c[0])), ys = q.map(c => Y(c[1])), x0 = Math.min(...xs) - 2, y0 = Math.min(...ys) - 2; return `<svg viewBox="${x0} ${y0} ${Math.max(...xs) + 2 - x0} ${Math.max(...ys) + 2 - y0}" role="img" aria-label="Catan board with ${b.terr.length} hexes">${o}</svg>`; }
   return `<svg viewBox="${-w} ${top} ${2 * w} ${h}" role="img" aria-label="Catan board with ${b.terr.length} hexes">${o}</svg>`;
 }
 function seats(s) {
@@ -191,20 +195,24 @@ function checks(s) {
 function pieces(b, opt) {
   const c = new Array(8).fill(0), d = {}, p = {}; b.terr.forEach(t => c[t]++); b.num.forEach(n => { if (n) d[n] = (d[n] || 0) + 1; }); b.ports.forEach(q => p[q.t] = (p[q.t] || 0) + 1);
   $('pieces').innerHTML = '<tbody>' + Catan.TERRAIN.map((t, i) => c[i] ? `<tr><th scope="row">${t}</th><td>${c[i]}</td></tr>` : '').join('') + `<tr><th scope="row">Number discs</th><td>${Object.keys(d).map(n => `${d[n]}×${n}`).join(', ')}</td></tr><tr><th scope="row">Ports</th><td>${Object.keys(p).map(t => `${p[t]}×${PORT[t]}`).join(', ')}</td></tr></tbody>`;
-  const fr = Catan.frame(b.size, opt.ck); if (fr) { const k = t => fr.filter(f => f.kind === t).length; $('pieces').tBodies[0].innerHTML += `<tr><th scope="row">Border: Base</th><td>${k('Base')} from the base game, plain sea side up</td></tr>` + (opt.ck ? '<tr><th scope="row">Border: Barbarians</th><td>1 from Cities &amp; Knights, Seafarers side up, in place of base piece 1–2</td></tr>' : '') + `<tr><th scope="row">Border: Side</th><td>2 from Seafarers, the ones with a hex attached</td></tr><tr><th scope="row">Border: Double</th><td>2 from Seafarers, 2 from Seafarers 5–6</td></tr><tr><th scope="row">Border: Single</th><td>2 from Seafarers${k('Single') > 2 ? ', 2 from the base 5–6 box, plain sea side up' : ''}</td></tr>`; }
-  const M = Catan.MODES[Catan.modeKey(opt)]; $('rules').textContent = `Play to ${Catan.TARGET(opt)} points.` + (M.home ? ' Start on the main island, not in the areas outlined in dark blue.' : '') + (M.bonus ? ` Your first settlement ${M.home ? 'in each outlined area' : 'on each new island'}: ${M.bonus} extra point${M.bonus > 1 ? 's' : ''}.` : '') + (opt.ck ? ' The robber goes on a desert after the first barbarian attack.' : ' The robber starts on a desert.') + ' No pirate.' + (opt.ck && String(b.size) !== '70' ? ' The barbarian ship goes from S to E.' : '');
+  const add = (n, v) => $('pieces').tBodies[0].innerHTML += `<tr><th scope="row">${n}</th><td>${v}</td></tr>`;
+  if (Catan.BASE[b.size]) { add('Border: Base', `${opt.ck ? 5 : 6} from the base game, coast side up`); if (opt.ck) add('Border: Barbarians', '1 from Cities &amp; Knights, coast side up, in place of base piece 1–2'); if (b.terr.length === 30) { add('Border: Small', '4 from the base 5–6 box'); add('Disc set', 'the 28 from the base 5–6 box, not the base game’s own'); } }
+  const fr = !Catan.BASE[b.size] && Catan.frame(b.size, opt.ck); if (fr) { const k = t => fr.filter(f => f.kind === t).length; $('pieces').tBodies[0].innerHTML += `<tr><th scope="row">Border: Base</th><td>${k('Base')} from the base game, plain sea side up</td></tr>` + (opt.ck ? '<tr><th scope="row">Border: Barbarians</th><td>1 from Cities &amp; Knights, Seafarers side up, in place of base piece 1–2</td></tr>' : '') + `<tr><th scope="row">Border: Side</th><td>2 from Seafarers, the ones with a hex attached</td></tr><tr><th scope="row">Border: Double</th><td>2 from Seafarers, 2 from Seafarers 5–6</td></tr><tr><th scope="row">Border: Single</th><td>2 from Seafarers${k('Single') > 2 ? ', 2 from the base 5–6 box, plain sea side up' : ''}</td></tr>`; }
+  const M = Catan.MODES[Catan.modeKey(opt)]; $('rules').textContent = `Play to ${Catan.TARGET(opt)} points.` + (M.home ? ' Start on the main island, not in the areas outlined in dark blue.' : '') + (M.bonus ? ` Your first settlement ${M.home ? 'in each outlined area' : 'on each new island'}: ${M.bonus} extra point${M.bonus > 1 ? 's' : ''}.` : '') + (opt.ck ? ' The robber goes on a desert after the first barbarian attack.' : ' The robber starts on a desert.') + (M.noSea ? ' Build the border by matching the numbers on the ends. The ports are printed on it.' : ' No pirate.') + (opt.ck && String(b.size) !== '70' ? ' The barbarian ship goes from S to E.' : '');
 }
 
 /* ---- buttons ---- */
 const cores = navigator.hardwareConcurrency || 4; $('cores').innerHTML = Array.from({ length: cores }, (_, i) => `<option${i + 1 === Math.max(1, cores - 1) ? ' selected' : ''}>${i + 1}</option>`).join('');
 $('go').onclick = () => { if (pool.length) { stop(); busy(false); show(cur.b, cur.opt, null, true); $('title').textContent = 'Stopped. This board hasn’t been fully tested'; } else find(); };
 $('one').onclick = one; $('test').onclick = test; $('print').onclick = () => window.print();
-const about = () => { const m = $('mode').value; $('about').textContent = ABOUT[m]; $('many').hidden = m !== 'islands'; };
-$('mode').innerHTML = Object.keys(Catan.MODES).map(m => `<option value="${m}">${Catan.MODES[m].name}</option>`).join(''); $('mode').onchange = about; about();
+const about = () => { const sea = $('sea').checked, m = sea ? $('mode').value : 'base', on = [sea && 'Seafarers', $('ck').checked && 'Cities & Knights'].filter(Boolean);
+  $('about').textContent = `${ABOUT[m]} Bots play by the base game rules${on.length ? ' plus ' + on.join(' and ') : ' only'}.`; $('many').hidden = m !== 'islands'; $('shape').hidden = $('scene').hidden = !sea; };
+$('sea').onchange = $('ck').onchange = about;
+$('mode').innerHTML = Object.keys(Catan.MODES).filter(m => !Catan.MODES[m].noSea).map(m => `<option value="${m}">${Catan.MODES[m].name}</option>`).join(''); $('mode').onchange = about; about();
 $('spots').onchange = () => { if (cur) $('board').innerHTML = boardSVG(cur.b, cur.s, cur.opt.ck); };
 $('save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(cur)], { type: 'application/json' })); a.download = `catan-board-${cur.b.seed}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 $('open').onclick = () => $('file').click();
-$('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (!Catan.SIZES[d.b.size] || Catan.check(d.b, true).length) throw 0; if (d.s && !d.s.spotN) d.s = null; /* saved before the newer checks */ $('players').value = d.opt.players; $('mode').value = Catan.modeKey(d.opt); $('islands').value = d.opt.islands === 1 ? 3 : d.opt.islands; about(); $('size').value = d.opt.size; if (!$('size').value) $('size').value = '70w'; $('ck').checked = !!d.opt.ck; show(d.b, d.opt, d.s, true); } catch (_) { $('title').textContent = 'That file isn’t a saved board'; $('msg').textContent = 'Choose a file named like catan-board-123.json that this page saved.'; } };
+$('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (!Catan.SIZES[d.b.size] || Catan.check(d.b, true).length) throw 0; if (d.s && !d.s.spotN) d.s = null; /* saved before the newer checks */ $('players').value = d.opt.players; const m = Catan.modeKey(d.opt), sea = !Catan.MODES[m].noSea; $('sea').checked = sea; $('ck').checked = !!d.opt.ck; if (sea) { $('mode').value = m; $('islands').value = d.opt.islands === 1 ? 3 : d.opt.islands; $('size').value = d.opt.size; if (!$('size').value) $('size').value = '70w'; } about(); show(d.b, d.opt, d.s, true); } catch (_) { $('title').textContent = 'That file isn’t a saved board'; $('msg').textContent = 'Choose a file named like catan-board-123.json that this page saved.'; } };
 one();
 })();
 </script>

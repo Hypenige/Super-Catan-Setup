@@ -10,10 +10,29 @@ const GOLD = 5, DESERT = 6, SEA = 7;
 const SUPPLY = { terrain: [7, 7, 7, 7, 7, 4, 5, 26], discs: { 2: 4, 3: 6, 4: 6, 5: 6, 6: 6, 8: 6, 9: 6, 10: 6, 11: 6, 12: 4 }, ports: [0, 1, 2, 2, 3, 4, 5, 5, 5, 5, 5] };
 // Hexes per row, top to bottom. 63 is the official Seafarers 5-6 frame; '70w' is that frame made one hex wider, so every
 // hex is used. Both have a short middle row because the two side border pieces carry a sea hex of their own. 70 has no frame.
-const SIZES = { '70w': [9, 10, 11, 10, 11, 10, 9], 63: [8, 9, 10, 9, 10, 9, 8], 70: [6, 7, 8, 9, 10, 9, 8, 7, 6] };
+const SIZES = { '70w': [9, 10, 11, 10, 11, 10, 9], 63: [8, 9, 10, 9, 10, 9, 8], 70: [6, 7, 8, 9, 10, 9, 8, 7, 6], 19: [3, 4, 5, 4, 3], 30: [3, 4, 5, 6, 5, 4, 3] };
+// Without Seafarers: the base game's own board (19 hexes) or its 5-6 player one (30). These use fixed pieces, and the ports are
+// printed on the border: each is [x, y, x, y, type], read off the rulebook setup maps with the border numbers matched up.
+const BASE = {
+  19: { terrain: [3, 4, 4, 4, 3, 0, 1, 0], discs: { 2: 1, 3: 2, 4: 2, 5: 2, 6: 2, 8: 2, 9: 2, 10: 2, 11: 2, 12: 1 }, ports: [[-3, -1, -2, -2, 5], [0, -2, 1, -1, 2], [3, 1, 4, 2, 5], [5, 5, 5, 7, 5], [4, 10, 3, 11, 0], [1, 13, 0, 14, 1], [-3, 13, -2, 14, 5], [-4, 8, -4, 10, 3], [-4, 2, -4, 4, 4]] },
+  30: { terrain: [5, 6, 6, 6, 5, 0, 2, 0], discs: { 2: 2, 3: 3, 4: 3, 5: 3, 6: 3, 8: 3, 9: 3, 10: 3, 11: 3, 12: 2 }, ports: [[-3, -1, -2, -2, 5], [0, -2, 1, -1, 2], [3, 1, 4, 2, 5], [6, 8, 6, 10, 5], [5, 13, 4, 14, 0], [3, 17, 3, 19, 2], [1, 19, 0, 20, 1], [-3, 19, -2, 20, 5], [-4, 14, -4, 16, 3], [-6, 10, -5, 11, 5], [-5, 5, -5, 7, 4]] }
+};
+function basePorts(g, size) { // turned upside down, so the border piece the barbarian track replaces is at the bottom left
+  const at = {}; g.V.forEach((v, i) => at[v.x + ',' + v.y] = i); const flip = (x, y) => at[(0 - x) + ',' + (2 * g.cy - y)];
+  return BASE[size].ports.map(([x, y, u, w, t]) => { const a = flip(x, y), c = flip(u, w); return { e: g.V[a].e.find(e => g.E[e].a === c || g.E[e].b === c), t }; });
+}
+function baseFrame(size, ck) { // six border pieces, each the last one turned by 60 degrees, plus four small ones on the 30-hex board
+  const r60 = ([x, y]) => [x / 2 - (y - 6) / 2, 6 + 1.5 * x + (y - 6) / 2], turn = (p, k) => { while (k--) p = p.map(r60); return p; }, big = String(size) === '30', by = ([dx, dy]) => q => [q[0] + dx, q[1] + dy], out = [];
+  const one = [[2, -2], [3, -1], [3, 1], [4, 2], [4, 4], [5, 5], [6, 4], [3.33, -4], [2, -4]], shift = big ? [[0, 0], [1, 3], [0, 6], [0, 6], [-1, 3], [0, 0]] : Array(6).fill([0, 0]);
+  for (let k = 0; k < 6; k++) out.push({ kind: 'Base', p: turn(one, k).map(by(shift[k])) });
+  if (big) { const s = [[[5, 5], [5, 7], [6, 8], [7, 7], [6, 4]], [[4, 16], [3, 17], [3, 19], [4, 20], [5, 17]]]; for (const p of s) out.push({ kind: 'Small', p }, { kind: 'Small', p: p.map(q => [-q[0], 18 - q[1]]) }); }
+  if (ck) { // traced from the Cities & Knights setup map, where this piece sits one turn further round
+    const b = out[0]; b.kind = 'Barbarians'; b.p = turn([[5, 5], [5, 7], [4, 8], [4, 10], [3, 11], [3, 13], [4, 14], [4.98, 14], [7.16, 7.5], [6.66, 6], [6, 4]], 5); b.track = turn([[4.1, 12.9], [4.65, 12], [5.1, 11], [5.5, 9.9], [5.85, 8.7], [6.15, 7.6], [6.1, 6.5], [5.6, 5.6]], 5); }
+  const cy = big ? 18 : 12, flip = q => [-q[0], cy - q[1]]; for (const f of out) { f.p = f.p.map(flip); if (f.track) f.track = f.track.map(flip); } return out;
+}
 /* Border pieces as polygons in board coordinates, traced from the rulebook diagrams. */
 function frame(size, ck) {
-  if (String(size) === '70') return null;
+  if (String(size) === '70') return null; if (BASE[size]) return baseFrame(size, ck);
   const n = SIZES[size][0], a = n - 1, t = a + 3, out = [], rot = p => p.map(q => [-q[0], 18 - q[1]]), zig = (x0, x1) => { const r = []; for (let x = x0; x <= x1; x++) r.push([x, (x - a) % 2 ? -1 : -2]); return r; };
   const add = (kind, p, both) => { out.push({ kind, p }); if (both !== false) out.push({ kind, p: rot(p) }); };
   const top = zig(a - 4, a + 1); // right-hand end of the top edge
@@ -67,7 +86,8 @@ const MODES = {
   desert: { name: 'Across the desert', home: 1, bonus: 2, win: 14 },
   ring: { name: 'Ring island', home: 1, bonus: 2, win: 12 },
   islands: { name: 'Several islands', home: 0, bonus: 1, win: 12 },
-  one: { name: 'One big island', home: 0, bonus: 0, win: 10 }
+  one: { name: 'One big island', home: 0, bonus: 0, win: 10 },
+  base: { name: 'Base game island', home: 0, bonus: 0, win: 10, noSea: 1 } // played without Seafarers: no ships, sea or gold
 };
 const modeKey = opt => opt.mode || (opt.islands === 1 ? 'one' : 'islands'), modeOf = opt => MODES[modeKey(opt)]; // boards saved before scenarios have no mode
 // where starting settlements may go: in home scenarios every non-desert hex beside the spot must be on the main island
@@ -214,23 +234,24 @@ function generate(opt, seed, iters) { // never hands back a board that breaks a 
   throw Error('Could not make a legal board with these choices. Try again.');
 }
 function draw(opt, seed, iters, rnd) {
-  const g = geometry(opt.size), mode = modeKey(opt), K = mode === 'one' ? 1 : opt.islands > 1 ? opt.islands : 2 + rnd.int(2);
-  const plan = MODES[mode].home ? scenarioMask(g, opt, rnd) : { isl: landMask(g, K, rnd), wall: [] };
+  if (!!BASE[opt.size] !== !!modeOf(opt).noSea) throw Error('This board shape needs a different set of expansions.');
+  const g = geometry(opt.size), mode = modeKey(opt), noSea = BASE[opt.size], K = mode === 'one' ? 1 : opt.islands > 1 ? opt.islands : 2 + rnd.int(2);
+  const plan = noSea ? { isl: g.C.map(() => 0), wall: [] } : MODES[mode].home ? scenarioMask(g, opt, rnd) : { isl: landMask(g, K, rnd), wall: [] };
   if (!plan || !plan.isl) throw Error('Could not fit this scenario on this board. Try the 70-hex board or fewer islands.');
   const isl = plan.isl, wall = new Set(plan.wall);
   // which terrain may go where: the desert wall stays put, and treasure and ring boards keep gold off the main island and desert on it
   const gold2 = mode === 'treasure' || mode === 'ring', allowed = (c, t) => wall.size ? wall.has(c) === (t === DESERT) : !gold2 || (t === GOLD ? isl[c] > 0 : t === DESERT ? isl[c] === 0 : true);
   const land = []; isl.forEach((k, i) => k >= 0 && land.push(i));
-  const mix = terrainMix(land.length, mode), tiles = [], spot = rnd.shuffle(land.slice()), got = {};
+  const mix = noSea ? noSea.terrain.slice(0, 7) : terrainMix(land.length, mode), tiles = [], spot = rnd.shuffle(land.slice()), got = {};
   for (const t of [DESERT, GOLD, 0, 1, 2, 3, 4]) for (let i = 0; i < mix[t]; i++) { const k = spot.findIndex(c => allowed(c, t)); if (k < 0) throw Error('Could not place all the terrain. Try again.'); got[spot.splice(k, 1)[0]] = t; }
   land.forEach(c => tiles.push(got[c]));
-  const b = { size: opt.size, seed, mode, islands: Math.max(...isl) + 1, isl, terr: isl.map(() => SEA), num: isl.map(() => 0), ports: placePorts(g, MODES[mode].home ? isl.map(k => k > 0 ? -2 : k) : isl, rnd, opt.ck && String(opt.size) !== '70') };
-  const discs = rnd.shuffle(discMix(land.length - mix[DESERT], rnd)); let d = 0;
+  const b = { size: opt.size, seed, mode, islands: Math.max(...isl) + 1, isl, terr: isl.map(() => SEA), num: isl.map(() => 0), ports: noSea ? basePorts(g, opt.size) : placePorts(g, MODES[mode].home ? isl.map(k => k > 0 ? -2 : k) : isl, rnd, opt.ck && String(opt.size) !== '70') };
+  const discs = rnd.shuffle(noSea ? Object.keys(noSea.discs).flatMap(n => Array(noSea.discs[n]).fill(+n)) : discMix(land.length - mix[DESERT], rnd)); let d = 0;
   land.forEach((c, i) => { b.terr[c] = tiles[i]; if (tiles[i] !== DESERT) b.num[c] = discs[d++]; });
   const start = startSpots(g, b, opt); let cur = boardScore(g, b, opt, start); iters = iters === undefined ? 5000 : iters;
   for (let i = 0; i < iters; i++) { // simulated annealing by swapping terrain, discs or port types
     const T = 4 * (1 - i / iters) + .02, r = rnd(); let undo;
-    if (r < .08) { const p = b.ports[rnd.int(b.ports.length)], q = b.ports[rnd.int(b.ports.length)], sw = () => { const t = p.t; p.t = q.t; q.t = t; }; sw(); undo = sw; }
+    if (r < .08) { if (noSea) continue; /* printed on the border */ const p = b.ports[rnd.int(b.ports.length)], q = b.ports[rnd.int(b.ports.length)], sw = () => { const t = p.t; p.t = q.t; q.t = t; }; sw(); undo = sw; }
     else {
       const x = land[rnd.int(land.length)], y = land[rnd.int(land.length)]; if (x === y || !allowed(x, b.terr[y]) || !allowed(y, b.terr[x])) continue;
       const both = r < .5 || b.terr[x] === DESERT || b.terr[y] === DESERT, a = both ? b.terr : b.num;
@@ -247,6 +268,7 @@ function check(b, older) { // list of broken setup rules; empty = legal. older: 
     if (n === 6 || n === 8) { if (t === GOLD) bad.push('red disc on gold'); for (const j of g.C[i].n) if (j > i && (b.num[j] === 6 || b.num[j] === 8)) bad.push('red discs touch'); }
     if (!older && (n === 2 || n === 12)) for (const j of g.C[i].n) if (j > i && (b.num[j] === 2 || b.num[j] === 12)) bad.push('2s and 12s touch');
     if (t !== SEA) for (const j of g.C[i].n) if (b.terr[j] !== SEA && b.isl[i] !== b.isl[j] && !(b.mode === 'desert' && (t === DESERT || b.terr[j] === DESERT))) bad.push('islands touch'); });
+  const base = BASE[b.size]; if (base) { if (cnt.some((n, t) => n !== base.terrain[t]) || Object.keys(base.discs).some(n => d[n] !== base.discs[n]) || JSON.stringify(b.ports) !== JSON.stringify(basePorts(g, b.size))) bad.push('not the base game pieces'); }
   cnt.forEach((n, t) => n > SUPPLY.terrain[t] && bad.push('too many ' + TERRAIN[t])); for (const n in d) if (d[n] > SUPPLY.discs[n]) bad.push('too many ' + n + 's');
   if (b.mode === 'treasure' || b.mode === 'ring') b.terr.forEach((t, i) => { if (t === GOLD && b.isl[i] === 0) bad.push('gold on the main island'); });
   const seen = new Set(); for (const p of b.ports) for (const v of [g.E[p.e].a, g.E[p.e].b]) { if (seen.has(v)) bad.push('ports touch'); seen.add(v); }
@@ -257,13 +279,13 @@ function check(b, older) { // list of broken setup rules; empty = legal. older: 
 const COST = { road: [1, 1, 0, 0, 0, 0, 0, 0], ship: [0, 1, 1, 0, 0, 0, 0, 0], settle: [1, 1, 1, 1, 0, 0, 0, 0], city: [0, 0, 0, 2, 3, 0, 0, 0], dev: [0, 0, 1, 1, 1, 0, 0, 0], knight: [0, 0, 1, 0, 1, 0, 0, 0], active: [0, 0, 0, 1, 0, 0, 0, 0], wall: [2, 0, 0, 0, 0, 0, 0, 0] };
 const COMM = { 1: 5, 2: 6, 4: 7 }; // terrain -> commodity from a city
 const add = (a, b, k) => { const o = new Array(8); for (let i = 0; i < 8; i++) o[i] = a[i] + b[i] * k; return o; };
-const TARGET = opt => opt.target || modeOf(opt).win + (opt.ck ? (modeKey(opt) === 'one' ? 3 : 2) : 0);
+const TARGET = opt => opt.target || modeOf(opt).win + (opt.ck ? (modeOf(opt).win === 10 ? 3 : 2) : 0);
 
 function prepare(b, ck, opt) { // everything about a board that does not change between games
   const g = geometry(b.size), nV = g.V.length, nE = g.E.length;
   const land = c => b.terr[c] !== SEA, P = { g, b, nV, nE };
   P.build = g.V.map(v => v.c.some(land));
-  P.road = g.E.map(e => e.c.some(land)); P.ship = g.E.map(e => e.c.length < 2 || e.c.some(c => !land(c)));
+  P.road = g.E.map(e => e.c.some(land)); P.ship = g.E.map(e => !modeOf(opt).noSea && (e.c.length < 2 || e.c.some(c => !land(c))));
   P.port = new Int8Array(nV).fill(-1); for (const p of b.ports) { P.port[g.E[p.e].a] = p.t; P.port[g.E[p.e].b] = p.t; }
   P.byNum = Array.from({ length: 13 }, () => []); b.num.forEach((n, c) => n && P.byNum[n].push(c));
   P.isl = g.V.map(v => Math.max(...v.c.map(c => land(c) ? b.isl[c] : -1))); // beside the desert wall, land beyond it counts as the new region
@@ -625,6 +647,6 @@ function verdict(s, opt) {
   const spot = pts(spotBias(s)), gap = s.gap / N;
   return { spot, gap, spotOk: spot <= SPOT_LIMIT, gapOk: gap <= gapLimit, spotLimit: SPOT_LIMIT, gapLimit, score: unfairness(s), fair: f, seats, worst, e, level: worst + e <= tol ? 'fair' : worst - e > tol ? 'unfair' : worst <= tol ? 'likely' : 'unclear', tol };
 }
-return { scenarioMask, MODES, modeKey, startSpots, TERRAIN, PIPS, SUPPLY, SIZES, frame, onTrack, RNG, geometry, generate, check, boardScore, spotValues, draftSpread, prepare, play, simulate, emptyStats, merge, bias, spotBias, unfairness, rank, gapOf, verdict, TARGET, COST };
+return { BASE, scenarioMask, MODES, modeKey, startSpots, TERRAIN, PIPS, SUPPLY, SIZES, frame, onTrack, RNG, geometry, generate, check, boardScore, spotValues, draftSpread, prepare, play, simulate, emptyStats, merge, bias, spotBias, unfairness, rank, gapOf, verdict, TARGET, COST };
 })();
 if (typeof module !== 'undefined') module.exports = Catan;
