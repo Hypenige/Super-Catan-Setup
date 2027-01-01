@@ -328,7 +328,8 @@
    },
    "hexes": [],
    "discs": {},
-   "frame_pieces": 0
+   "frame_pieces": 0,
+   "frame_note": "The 5-6 rulebook says to return base sea frame 1-6 (the 3-4 player rulebook says 1-2)."
   },
   {
    "id": "traders_barbarians",

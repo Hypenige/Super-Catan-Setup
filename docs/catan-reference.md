@@ -7,6 +7,18 @@ Counts come from the official rulebooks on [catan.com/game-rules](https://www.ca
 The 6th edition (2025) is the default; 5th-edition differences are noted where found. Spin-offs with their
 own boards (Starfarers, Catan Junior, Rivals, New Energies, etc.) are not included.
 
+## 0. Your collection (6th edition, 2025)
+
+Base, Base 5-6, Seafarers, Seafarers 5-6, Cities & Knights, Cities & Knights 5-6 (see [`data/owned.json`](../data/owned.json)).
+
+- **70 hexes:** 7 each of hills, forest, pasture, fields, mountains; 4 gold; 5 desert; 26 sea.
+- **56 number discs** for 39 producing hexes: 4x 2, 6x each of 3, 4, 5, 6, 8, 9, 10, 11, 4x 12.
+- **11 loose ports:** 5x 3:1, 2x wool, 1x each of brick, wood, wheat, ore.
+- **19 frame pieces,** counting the barbarian-track frame that swaps in for a base frame.
+- The rulebooks for these six boxes mention no terrain hex with a second terrain on its back.
+
+The sections below cover every box, including ones not owned.
+
 ## 1. Tiles with two different terrains
 
 A two-faced tile is **one piece**: a generator may use either face, never both.
