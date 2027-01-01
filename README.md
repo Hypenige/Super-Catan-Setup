@@ -1,6 +1,8 @@
 # Super Catan Setup
 
-Makes big Catan boards from the pieces you own, then has bots play thousands of games on them to find one where every seat wins about equally often. It runs on your own computer.
+Makes big, fair Catan boards for 3 to 6 players, using the real pieces in the 6th-edition base game, Seafarers and Cities & Knights, plus the 5-6 player box for each. Bots play thousands of games on every board to find one where no seat or starting spot has a real edge. It is one file that runs in your browser, on your own computer.
+
+Six scenarios, from one big island to a main island with smaller ones you sail to. The picture shows every hex, number, port and border piece, so you can build it on the table.
 
 ## Use it
 
