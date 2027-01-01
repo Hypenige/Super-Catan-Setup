@@ -189,7 +189,7 @@ function play(P, opt, seed, debug) {
   const W = ck ? RES_W_CK : RES_W;
   const pl = []; for (let i = 0; i < n; i++) { // each bot gets its own random taste, independent of seat
     const j = (c, k) => c * Math.exp(k * (rnd() + rnd() - 1));
-    pl.push({ i, h: new Array(8).fill(0), rate: new Array(8).fill(0), ratio: [4, 4, 4, 4, 4, 4, 4, 4], set: [], city: [], roads: 0, ships: 0, dev: [], fresh: [], knights: 0, vpx: 0, homes: 0, len: 0, taste: { res: W.map(x => j(x, .25)), settle: j(1, .3), city: j(1, .3), dev: j(1, .5), imp: j(1, .4), def: j(1, .4) },
+    pl.push({ i, h: new Array(8).fill(0), rate: new Array(8).fill(0), ratio: [4, 4, 4, 4, 4, 4, 4, 4], starts: [], set: [], city: [], roads: 0, ships: 0, dev: [], fresh: [], knights: 0, vpx: 0, homes: 0, len: 0, taste: { res: W.map(x => j(x, .25)), settle: j(1, .3), city: j(1, .3), dev: j(1, .5), imp: j(1, .4), def: j(1, .4) },
       tr: [0, 0, 0], meta: 0, kn: [0, 0, 0], act: [0, 0, 0], walls: 0, cards: [], crane: 0, fleet: -1, siteV: 0, site: null });
   }
   let devDeck = []; const put = (k, m) => { for (let i = 0; i < m; i++) devDeck.push(k); }; // K knight, V point, R roads, M monopoly, I invention
@@ -399,11 +399,13 @@ function play(P, opt, seed, debug) {
     for (let k = 0; k < n; k++) { const i = (first + k) % n; while (gold[i]-- > 0) got[i] += gain(pl[i], need(pl[i]), 1); if (ck && !got[i] && pl[i].tr[0] >= 3) gain(pl[i], need(pl[i]), 1); }
   }
 
-  /* opening: snake order; coastal settlements may start with a ship */
+  /* opening: snake order; coastal settlements may start with a ship. How loosely bots pick changes every game,
+     from 'always the best spot' to 'any decent spot', so starts really move around the board */
+  const loose = .04 + .5 * rnd();
   for (let k = 0; k < 2 * n; k++) {
     const p = pl[k < n ? k : 2 * n - 1 - k], second = k >= n; let bv = -1, bs = -1e9;
-    for (let v = 0; v < nV; v++) { if (P.open[v] < 0 || !freeSpot(v)) continue; let s = P.open[v]; for (const c of V[v].c) { const t = b.terr[c]; if (t < 5) { s += PIPS[b.num[c]] * (p.taste.res[t] - W[t]) * .6; if (second && p.rate[t] < .01) s += 1.1; } } s *= 1 + (rnd() - .5) * .08; if (s > bs) { bs = s; bv = v; } }
-    addSettle(p, bv, true);
+    for (let v = 0; v < nV; v++) { if (P.open[v] < 0 || !freeSpot(v)) continue; let s = P.open[v]; for (const c of V[v].c) { const t = b.terr[c]; if (t < 5) { s += PIPS[b.num[c]] * (p.taste.res[t] - W[t]) * .6; if (second && p.rate[t] < .01) s += 1.1; } } s *= 1 + (rnd() - .5) * loose; if (s > bs) { bs = s; bv = v; } }
+    addSettle(p, bv, true); p.starts.push(bv);
     if (second) { for (const c of V[bv].c) { const t = b.terr[c]; if (t < 5) gain(p, t, 1); else if (t === GOLD) gain(p, need(p), 1); } if (ck) addCity(p, bv); }
     let be = -1, bsh = 0, m = -1e9; for (const e of V[bv].e) { const u = E[e].a === bv ? E[e].b : E[e].a; for (let ship = 0; ship < 2; ship++) { if (!(ship ? P.ship[e] : P.road[e]) || eOwn[e] >= 0) continue; let s = rnd() * .5 - ship * .8; for (const w of V[u].n) if (w !== bv && freeSpot(w)) s = Math.max(s, P.val[w] + rnd() * .5 - ship * .8); if (s > m) { m = s; be = e; bsh = ship; } } }
     addEdge(p, be, bsh);
@@ -426,26 +428,40 @@ function play(P, opt, seed, debug) {
     if (debug) debug({ pl, bank, cap, vOwn, vCity, eOwn, eShip, E, V, P, vp, longest, route, n, hand });
   }
   const fin = pl.map(vp), sorted = fin.slice().sort((a, c) => c - a);
-  return { winner, turns, vps: fin, margin: sorted[0] - sorted[1] };
+  return { winner, turns, vps: fin, margin: sorted[0] - sorted[1], gap: gapOf(fin, winner), starts: pl.map(p => p.starts) };
 }
 
+// how far the winner finished ahead of everyone else's average, as a share of the winner's points (0 = dead level)
+function gapOf(vps, w) { if (w < 0) return 0; let o = 0; vps.forEach((v, i) => { if (i !== w) o += v; }); return 1 - o / (vps.length - 1) / vps[w]; }
+
 /* ---------- statistics ---------- */
-function emptyStats(n) { return { n, games: 0, draws: 0, wins: new Array(n).fill(0), vp: new Array(n).fill(0), turns: 0, margin: 0, close: 0 }; }
+function emptyStats(n) { return { n, games: 0, draws: 0, wins: new Array(n).fill(0), vp: new Array(n).fill(0), turns: 0, margin: 0, close: 0, gap: 0, spotN: {}, spotW: {} }; }
 function simulate(board, opt, games, seed0) {
   const P = prepare(board, opt.ck), s = emptyStats(opt.players);
-  for (let i = 0; i < games; i++) { const r = play(P, opt, Math.imul(seed0 + i, 2654435761) ^ board.seed); s.games++; s.turns += r.turns; s.margin += r.margin; if (r.margin <= 2) s.close++; if (r.winner < 0) { s.draws++; continue; } s.wins[r.winner]++; r.vps.forEach((v, k) => s.vp[k] += v); }
+  for (let i = 0; i < games; i++) { const r = play(P, opt, Math.imul(seed0 + i, 2654435761) ^ board.seed); s.games++; s.turns += r.turns; s.margin += r.margin; if (r.margin <= 2) s.close++; if (r.winner < 0) { s.draws++; continue; } s.wins[r.winner]++; r.vps.forEach((v, k) => s.vp[k] += v); s.gap += r.gap; r.starts.forEach((a, k) => a.forEach(v => { s.spotN[v] = (s.spotN[v] || 0) + 1; if (k === r.winner) s.spotW[v] = (s.spotW[v] || 0) + 1; })); }
   return s;
 }
-function merge(a, b) { for (const k of ['games', 'draws', 'turns', 'margin', 'close']) a[k] += b[k]; b.wins.forEach((v, i) => { a.wins[i] += v; a.vp[i] += b.vp[i]; }); return a; }
+function merge(a, b) { for (const k of ['games', 'draws', 'turns', 'margin', 'close', 'gap']) a[k] += b[k]; b.wins.forEach((v, i) => { a.wins[i] += v; a.vp[i] += b.vp[i]; }); for (const o of ['spotN', 'spotW']) for (const v in b[o]) a[o][v] = (a[o][v] || 0) + b[o][v]; return a; }
 function bias(s) { // spread of true seat win rates, with sampling noise subtracted (can dip just below zero)
   const N = s.games - s.draws, f = 1 / s.n; if (!N) return 1; let v = 0; for (const w of s.wins) v += (w / N - f) * (w / N - f); return v / s.n - f * (1 - f) / N;
 }
+function spotBias(s) { // same idea as bias(), but for the places bots started instead of the seats they sat in
+  const f = 1 / s.n; let v = 0, t = 0; for (const k in s.spotN) { const N = s.spotN[k], p = (s.spotW[k] || 0) / N; v += N * (p - f) * (p - f) - f * (1 - f); t += N; } return t ? v / t : 1;
+}
+const pts = v => 100 * Math.sqrt(Math.max(0, v));
+/* One unfairness number, in percentage points, lower is fairer: how uneven the seats are + how uneven the starting spots
+   are + how far winners finish ahead. Across test boards each part varies by about the same amount, so none drowns the others.
+   Seats count double: players can choose where to start, but not which seat they get. */
+function unfairness(s) { const g = s.games - s.draws; return g ? 2 * pts(bias(s)) + pts(spotBias(s)) + 100 * s.gap / g : 1e9; }
+// Limits for the last two come from 56 test boards: typical boards score about 5 points and 34%, the worst about 8 and 37%.
+const SPOT_LIMIT = 6, GAP_LIMIT = .36;
 function verdict(s) {
   const N = s.games - s.draws, f = 1 / s.n, z = { 3: 2.39, 4: 2.5, 5: 2.58, 6: 2.64 }[s.n] || 2.64; // 95% for all seats together
   const seats = s.wins.map(w => { const p = w / N, e = z * Math.sqrt(f * (1 - f) / N); return { p, e, off: p - f }; });
   const worst = seats.reduce((a, x) => Math.max(a, Math.abs(x.off)), 0), e = seats[0].e, tol = .025;
-  return { fair: f, seats, worst, e, level: worst + e <= tol ? 'fair' : worst - e > tol ? 'unfair' : worst <= tol ? 'likely' : 'unclear', tol };
+  const spot = pts(spotBias(s)), gap = s.gap / N;
+  return { spot, gap, spotOk: spot <= SPOT_LIMIT, gapOk: gap <= GAP_LIMIT, spotLimit: SPOT_LIMIT, gapLimit: GAP_LIMIT, score: unfairness(s), fair: f, seats, worst, e, level: worst + e <= tol ? 'fair' : worst - e > tol ? 'unfair' : worst <= tol ? 'likely' : 'unclear', tol };
 }
-return { TERRAIN, PIPS, SUPPLY, SIZES, RNG, geometry, generate, check, boardScore, spotValues, draftSpread, prepare, play, simulate, emptyStats, merge, bias, verdict, TARGET, COST };
+return { TERRAIN, PIPS, SUPPLY, SIZES, RNG, geometry, generate, check, boardScore, spotValues, draftSpread, prepare, play, simulate, emptyStats, merge, bias, spotBias, unfairness, gapOf, verdict, TARGET, COST };
 })();
 if (typeof module !== 'undefined') module.exports = Catan;

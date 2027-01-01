@@ -11,10 +11,16 @@ Makes big Catan boards from the pieces you own, then has bots play thousands of 
 ## How it decides
 
 1. It draws candidate boards that follow the setup rules: no touching 6s and 8s, none of them on gold, no ports sharing a corner, and never more pieces than your boxes hold.
-2. Bots play on every candidate. The most even ones get more games.
+2. Bots play on every candidate, starting in different places each game. The fairest ones get more games.
 3. The best board plays a fresh set of games that the search never saw. Only those count towards the verdict.
 
-"Fair" means every seat is within 2.5 percentage points of an even share of wins, after allowing for luck.
+A board's unfairness score adds up three things (seats count double, because nobody chooses their seat), and a fair board has to pass all three:
+
+- **Seats:** every seat wins within 2.5 percentage points of an even share, after allowing for luck.
+- **Starting spots:** how much more some starting places win than others, typically (root mean square) no more than 6 points.
+- **Winner's lead:** how far the winner finishes ahead of the other players' average, as a share of the winner's points. The limit is 36%. Someone always wins, so this never gets near zero: test boards ranged from about 32% to 37%.
+
+The last two limits are our own choice, based on 56 test boards. Tick **Show how often each starting spot won** to see the spots on the board.
 
 ## What the bots play
 

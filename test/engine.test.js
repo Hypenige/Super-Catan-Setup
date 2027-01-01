@@ -26,4 +26,11 @@ for (const size of [70, 63]) for (const islands of [1, 2, 3, 4, 0]) for (const p
     }
   }
 }
+// fairness measures
+assert(Math.abs(C.gapOf([10, 5, 5], 0) - .5) < 1e-9); assert.strictEqual(C.gapOf([10, 10, 10], 1), 0);
+{ const mk = (wins, gap) => { const s = C.emptyStats(4); s.games = 4000; s.wins = wins; s.gap = gap * 4000; for (let v = 0; v < 8; v++) { s.spotN[v] = 4000; s.spotW[v] = 1000; } return s; }, even = [1000, 1000, 1000, 1000];
+  assert(C.unfairness(mk(even, .4)) > C.unfairness(mk(even, .3)), 'bigger winning leads score as less fair'); assert(C.unfairness(mk([1400, 900, 900, 800], .3)) > C.unfairness(mk(even, .3)));
+  const lop = mk(even, .3); lop.spotW[0] = 2000; lop.spotW[1] = 0; assert(C.unfairness(lop) > C.unfairness(mk(even, .3)), 'lopsided starts score as less fair');
+  const opt = { size: 70, islands: 3, players: 6, ck: true }, b = C.generate(opt, 5, 1500), s = C.simulate(b, opt, 200, 1); assert(Object.keys(s.spotN).length > 25, 'starts move around'); assert.strictEqual(Object.values(s.spotN).reduce((a, x) => a + x, 0), 200 * 12);
+  assert.deepStrictEqual(C.merge(C.simulate(b, opt, 50, 1), C.simulate(b, opt, 50, 51)).spotN, C.simulate(b, opt, 100, 1).spotN); }
 console.log(`ok: ${boards} boards legal and repeatable, ${states} game turns checked`);

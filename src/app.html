@@ -27,7 +27,7 @@ section{padding:24px 32px 48px;min-width:0}
 .bar{height:8px;border-radius:4px;background:var(--band);overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;width:0;background:var(--main)}
 .head{min-height:88px}.acts{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 32px}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:32px}
-table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}td,th{padding:4px 0;border-bottom:1px solid var(--line);text-align:left;font-weight:400}td:last-child{text-align:right}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}td,th{padding:4px 0;border-bottom:1px solid var(--line);text-align:left;font-weight:400}td:last-child{text-align:right}thead th{color:var(--soft)}thead th:last-child{text-align:right}
 text{font-family:inherit}#seats text{fill:var(--ink);font-size:14px;font-variant-numeric:tabular-nums}
 [hidden]{display:none!important}
 @media (max-width:820px){main{display:block}aside{border:0;border-bottom:1px solid var(--line)}section{padding:24px 16px 48px}}
@@ -43,7 +43,7 @@ text{font-family:inherit}#seats text{fill:var(--ink);font-size:14px;font-variant
   <label for="islands">Islands</label><select id="islands"><option value="1">One big island</option><option value="2">Two</option><option value="3" selected>Three</option><option value="4">Four</option><option value="0">Surprise me (two or three)</option></select>
   <label for="size">Board size</label><select id="size"><option value="70" selected>70 hexes, no frame</option><option value="63">63 hexes, official outline</option></select>
   <label class="check" for="ck"><input type="checkbox" id="ck" checked>Play with Cities &amp; Knights</label>
-  <label for="depth">How hard to search</label><select id="depth"><option value="0">Quick, 16 boards</option><option value="1" selected>Normal, 64 boards</option><option value="2">Deep, 200 boards</option></select>
+  <label for="depth">How hard to search</label><select id="depth"><option value="0">Quick, 16 boards</option><option value="1" selected>Normal, 96 boards</option><option value="2">Deep, 200 boards</option></select>
   <label for="cores">Processor cores to use</label><select id="cores"></select>
   <button class="go" id="go">Find a fair board</button>
   <button class="wide" id="one">Draw one without testing</button>
@@ -52,9 +52,11 @@ text{font-family:inherit}#seats text{fill:var(--ink);font-size:14px;font-variant
   <div class="head" aria-live="polite"><h2 id="title">Drawing a first board…</h2><p class="soft" id="msg"></p></div>
   <div id="prog" class="noprint" hidden><div class="bar"><i id="fill"></i></div><p class="small soft" id="eta"></p></div>
   <div id="board"></div>
+  <label class="check noprint" for="spots"><input type="checkbox" id="spots">Show how often each starting spot won, in % (red = a stronger spot)</label>
   <div class="acts"><button id="test">Test this board</button><button id="print">Print</button><button id="save">Save board</button><button id="open">Open saved board</button><input type="file" id="file" accept=".json" hidden></div>
   <div class="two">
-    <div><h2 id="stitle">Wins by seat</h2><div id="seats"></div><p class="small soft" id="snote"></p></div>
+    <div><h2>Fairness checks</h2><table id="checks"></table><p class="small soft" id="cnote" style="margin-top:16px"></p>
+    <h2 style="margin-top:32px">Wins by seat</h2><div id="seats"></div><p class="small soft" id="snote"></p></div>
     <div><h2>Pieces to take out</h2><table id="pieces"></table><p class="small soft" id="rules" style="margin-top:16px"></p></div>
   </div>
 </section>
@@ -66,7 +68,7 @@ text{font-family:inherit}#seats text{fill:var(--ink);font-size:14px;font-variant
 const $ = id => document.getElementById(id), fmt = n => Math.round(n).toLocaleString();
 const COLORS = ['#c9724a', '#4f8257', '#a9cc72', '#ecc75a', '#a3a9ad', '#e0a526', '#e6d6ab'], PORT = ['Brick', 'Wood', 'Wool', 'Wheat', 'Ore', '3:1'];
 const DEPTH = [ // rounds: [boards still in, games each]; final: games for the verdict
-  { rounds: [[16, 200], [4, 1000]], final: 6000 }, { rounds: [[64, 300], [12, 1500], [3, 5000]], final: 12000 }, { rounds: [[200, 400], [40, 2000], [8, 8000]], final: 40000 }];
+  { rounds: [[16, 200], [4, 1000]], final: 6000 }, { rounds: [[96, 250], [16, 1250], [6, 3000]], final: 12000 }, { rounds: [[200, 400], [40, 2000], [8, 8000]], final: 40000 }];
 let cur = null, run = 0, pool = [];
 
 /* ---- workers: one per core, each playing small batches ---- */
@@ -98,7 +100,7 @@ async function find() {
     const tick = progress(rounds.reduce((a, q) => a + q[0] * q[1], gEnd)); let list = boards.map(b => ({ b, s: Catan.emptyStats(opt.players) }));
     const round = async (games, s0) => {
       const owner = [], jobs = []; list.forEach((c, i) => simJobs(c.b, opt, games, s0).forEach(j => { jobs.push(j); owner.push(i); }));
-      await runJobs(jobs, id, (r, k) => { Catan.merge(list[owner[k]].s, r); tick(r.games); }); list.sort((a, c) => Catan.bias(a.s) - Catan.bias(c.s));
+      await runJobs(jobs, id, (r, k) => { Catan.merge(list[owner[k]].s, r); tick(r.games); }); list.sort((a, c) => Catan.unfairness(a.s) - Catan.unfairness(c.s));
     };
     for (let k = 0; k < rounds.length; k++) {
       const [n, games] = rounds[k]; list = list.slice(0, n); if (k) show(list[0].b, opt, null);
@@ -118,14 +120,16 @@ async function one() { const opt = options(), id = start(); busy(true); $('title
 
 /* ---- drawing ---- */
 function show(b, opt, s, done) {
-  cur = { b, opt, s }; $('board').innerHTML = boardSVG(b); pieces(b, opt); seats(s);
+  cur = { b, opt, s }; $('board').innerHTML = boardSVG(b, s); pieces(b, opt); seats(s);
   if (!done) return;
   if (!s) { $('title').textContent = 'A legal board, not tested yet'; $('msg').textContent = 'The terrain and numbers are balanced on paper. Use “Find a fair board” to compare many, or “Test this board” for this one.'; return; }
   const v = Catan.verdict(s), i = v.seats.reduce((a, x, k) => Math.abs(x.off) > Math.abs(v.seats[a].off) ? k : a, 0), x = v.seats[i], w = `Player ${i + 1} is the furthest from even, winning ${(100 * x.p).toFixed(1)}% against an even share of ${(100 * v.fair).toFixed(1)}%.`;
-  $('title').textContent = { fair: 'Fair: every seat wins about equally often', likely: 'Probably fair, but it needs more games to be sure', unclear: 'Too close to call', unfair: 'Not fair: one seat has a real edge' }[v.level];
+  const over = [v.spotOk ? '' : 'where you start matters too much', v.gapOk ? '' : 'winners finish too far ahead'].filter(Boolean).join(', and ');
+  if (over && v.level !== 'unfair') { $('title').textContent = `Not fair enough: ${over}`; $('msg').textContent = w + ' Search again for a better one.'; return; }
+  $('title').textContent = { fair: 'Fair: even seats, even starts and close games', likely: 'Probably fair, but it needs more games to be sure', unclear: 'Too close to call on seats', unfair: 'Not fair: one seat has a real edge' }[v.level];
   $('msg').textContent = w + ' ' + { fair: 'That’s inside the 2.5-point limit, even allowing for luck.', likely: 'Test it again with a deeper setting.', unclear: 'Search again, or test it with a deeper setting.', unfair: 'Search again for a better one.' }[v.level];
 }
-function boardSVG(b) {
+function boardSVG(b, s) {
   const g = Catan.geometry(b.size), S = 20, H = S / Math.sqrt(3), X = x => x * S, Y = y => y * H; let o = '';
   const hex = c => c.v.map(v => X(g.V[v].x).toFixed(1) + ',' + Y(g.V[v].y).toFixed(1)).join(' ');
   g.C.forEach((c, i) => { const t = b.terr[i]; o += `<polygon points="${hex(c)}" fill="${t === 7 ? 'var(--sea)' : COLORS[t]}" stroke="var(--panel)" stroke-width="${t === 7 ? .6 : 1.6}"/>`; });
@@ -135,16 +139,26 @@ function boardSVG(b) {
   b.ports.forEach(p => { const e = g.E[p.e], a = g.V[e.a], d = g.V[e.b], l = g.C[e.c.find(c => b.terr[c] !== 7)], mx = (X(a.x) + X(d.x)) / 2, my = (Y(a.y) + Y(d.y)) / 2, dx = mx - X(l.x), dy = my - Y(l.y), q = .62, px = mx + dx * q, py = my + dy * q;
     o += `<path d="M${X(a.x)} ${Y(a.y)}L${px} ${py}L${X(d.x)} ${Y(d.y)}" fill="none" stroke="#1f2b2d" stroke-width="1.6" stroke-linecap="round"/><rect x="${px - 10.5}" y="${py - 7}" width="21" height="14" rx="3" fill="#fffdf8" stroke="#1f2b2d" stroke-width=".8"/>`;
     o += p.t === 5 ? `<text x="${px}" y="${py + 2.6}" text-anchor="middle" font-size="7.5" font-weight="700" fill="#1f2b2d">3:1</text>` : `<text x="${px}" y="${py - .6}" text-anchor="middle" font-size="5.6" font-weight="700" fill="#1f2b2d">2:1</text><text x="${px}" y="${py + 5}" text-anchor="middle" font-size="5.6" font-weight="600" fill="#1f2b2d">${PORT[p.t]}</text>`; });
+  if (s && $('spots').checked) for (const v in s.spotN) { // only spots used often enough for the number to mean something
+    const n = s.spotN[v]; if (n < 200) continue; const p = s.spotW[v] / n || 0, x = X(g.V[v].x), y = Y(g.V[v].y), hi = p > 1 / s.n + .05;
+    o += `<circle cx="${x}" cy="${y}" r="6.4" fill="${hi ? '#a8260f' : '#154750'}" stroke="#fffdf8" stroke-width="1"/><text x="${x}" y="${y + 2.2}" text-anchor="middle" font-size="6.2" font-weight="700" fill="#fff">${Math.round(100 * p)}</text>`;
+  }
   const w = g.w * S, rows = Catan.SIZES[b.size].length, top = Y(-2) - 12, h = Y(3 * (rows - 1) + 2) + 12 - top;
   return `<svg viewBox="${-w - 12} ${top} ${2 * w + 24} ${h}" role="img" aria-label="Catan board with ${b.size} hexes">${o}</svg>`;
 }
 function seats(s) {
-  const el = $('seats'); if (!s || s.games - s.draws < 1) { el.innerHTML = ''; $('snote').textContent = 'No bot games on this board yet. Seats are in turn order: player 1 places first and plays first.'; return; }
+  checks(s); const el = $('seats'); if (!s || s.games - s.draws < 1) { el.innerHTML = ''; $('snote').textContent = 'No bot games on this board yet. Seats are in turn order: player 1 places first and plays first.'; return; }
   const v = Catan.verdict(s), W = 420, L = 72, R = 64, max = Math.min(1, Math.max(v.fair * 2, ...v.seats.map(x => x.p + x.e))), x = p => L + Math.max(0, Math.min(1, p / max)) * (W - L - R), hgt = s.n * 32 + 24;
   let o = `<rect x="${x(v.fair - v.tol)}" y="0" width="${x(v.fair + v.tol) - x(v.fair - v.tol)}" height="${s.n * 32}" fill="var(--band)"/><path d="M${x(v.fair)} 0V${s.n * 32}" stroke="var(--soft)" stroke-dasharray="3 3"/><text x="${x(v.fair)}" y="${hgt - 6}" text-anchor="middle">even share</text>`;
   v.seats.forEach((q, i) => { const y = i * 32 + 16, off = Math.abs(q.off) > v.tol, c = off ? 'var(--accent)' : 'var(--main)'; o += `<text x="0" y="${y + 5}">Player ${i + 1}</text><path d="M${x(q.p - q.e)} ${y}H${x(q.p + q.e)}" stroke="${c}" stroke-width="2"/><circle cx="${x(q.p)}" cy="${y}" r="6" fill="${c}"/><text x="${W}" y="${y + 5}" text-anchor="end">${(100 * q.p).toFixed(1)}%</text>`; });
   el.innerHTML = `<svg viewBox="0 0 ${W} ${hgt}" width="100%" role="img" aria-label="${v.seats.map((q, i) => `Player ${i + 1} ${(100 * q.p).toFixed(1)}%`).join(', ')}">${o}</svg>`;
   $('snote').textContent = `${fmt(s.games)} games. The shaded strip is the fair range (2.5 points either side) and the lines show how much could be luck. Games lasted ${(s.turns / s.games).toFixed(0)} turns on average, and ${(100 * s.close / s.games).toFixed(0)}% ended with second place within 2 points.`;
+}
+function checks(s) {
+  if (!s || s.games - s.draws < 1) { $('checks').innerHTML = ''; $('cnote').textContent = 'Results appear here once bots have played on this board.'; return; }
+  const v = Catan.verdict(s), T = Catan.TARGET(cur.opt), pc = x => (100 * x).toFixed(1), row = (n, r, l, ok) => `<tr><th scope="row">${n}</th><td>${r}</td><td>${l}</td><td>${ok ? '✓ Pass' : 'Over'}</td></tr>`;
+  $('checks').innerHTML = '<thead><tr><th>Check</th><th>Result</th><th>Limit</th><th></th></tr></thead><tbody>' + row('Seats', pc(v.worst) + ' points off', '2.5', v.worst <= v.tol) + row('Starting spots', v.spot.toFixed(1) + ' points off', v.spotLimit, v.spotOk) + row('Winner’s lead', pc(v.gap) + '%', 100 * v.gapLimit + '%', v.gapOk) + '</tbody>';
+  $('cnote').textContent = `Bots start in different places every game. When someone wins at ${T}, the others average about ${(T * (1 - v.gap)).toFixed(1)}. Unfairness score: ${v.score.toFixed(1)}, lower is fairer.`;
 }
 function pieces(b, opt) {
   const c = new Array(8).fill(0), d = {}, p = {}; b.terr.forEach(t => c[t]++); b.num.forEach(n => { if (n) d[n] = (d[n] || 0) + 1; }); b.ports.forEach(q => p[q.t] = (p[q.t] || 0) + 1);
@@ -156,9 +170,10 @@ function pieces(b, opt) {
 const cores = navigator.hardwareConcurrency || 4; $('cores').innerHTML = Array.from({ length: cores }, (_, i) => `<option${i + 1 === Math.max(1, cores - 1) ? ' selected' : ''}>${i + 1}</option>`).join('');
 $('go').onclick = () => { if (pool.length) { stop(); busy(false); show(cur.b, cur.opt, null, true); $('title').textContent = 'Stopped. This board hasn’t been fully tested'; } else find(); };
 $('one').onclick = one; $('test').onclick = test; $('print').onclick = () => window.print();
+$('spots').onchange = () => { if (cur) $('board').innerHTML = boardSVG(cur.b, cur.s); };
 $('save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(cur)], { type: 'application/json' })); a.download = `catan-board-${cur.b.seed}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 $('open').onclick = () => $('file').click();
-$('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (!Catan.SIZES[d.b.size] || Catan.check(d.b).length) throw 0; $('players').value = d.opt.players; $('islands').value = d.opt.islands; $('size').value = d.opt.size; $('ck').checked = !!d.opt.ck; show(d.b, d.opt, d.s, true); } catch (_) { $('title').textContent = 'That file isn’t a saved board'; $('msg').textContent = 'Choose a file named like catan-board-123.json that this page saved.'; } };
+$('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (!Catan.SIZES[d.b.size] || Catan.check(d.b).length) throw 0; if (d.s && !d.s.spotN) d.s = null; /* saved before the newer checks */ $('players').value = d.opt.players; $('islands').value = d.opt.islands; $('size').value = d.opt.size; $('ck').checked = !!d.opt.ck; show(d.b, d.opt, d.s, true); } catch (_) { $('title').textContent = 'That file isn’t a saved board'; $('msg').textContent = 'Choose a file named like catan-board-123.json that this page saved.'; } };
 one();
 })();
 </script>
