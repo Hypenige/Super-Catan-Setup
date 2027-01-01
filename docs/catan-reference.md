@@ -9,13 +9,17 @@ own boards (Starfarers, Catan Junior, Rivals, New Energies, etc.) are not includ
 
 ## 0. Your collection (6th edition, 2025)
 
-Base, Base 5-6, Seafarers, Seafarers 5-6, Cities & Knights, Cities & Knights 5-6 (see [`data/owned.json`](../data/owned.json)).
+Every 6th-edition expansion except Explorers & Pirates: Base, Seafarers, Cities & Knights, Traders & Barbarians,
+and the 5-6 player box for each (see [`data/owned.json`](../data/owned.json)).
 
-- **70 hexes:** 7 each of hills, forest, pasture, fields, mountains; 4 gold; 5 desert; 26 sea.
-- **56 number discs** for 39 producing hexes: 4x 2, 6x each of 3, 4, 5, 6, 8, 9, 10, 11, 4x 12.
-- **11 loose ports:** 5x 3:1, 2x wool, 1x each of brick, wood, wheat, ore.
-- **19 frame pieces,** counting the barbarian-track frame that swaps in for a base frame.
-- The rulebooks for these six boxes mention no terrain hex with a second terrain on its back.
+- **70 standard hexes:** 7 each of hills, forest, pasture, fields, mountains; 4 gold; 5 desert; 26 sea.
+- **14 special hexes:** 2 watering holes, 2 lakes, 2 Barbarian Attack castles, 2 trade castles, 3 quarries, 3 glassworks.
+- **3 river tiles** covering 10 spaces: 3 mountains, 2 hills, 3 pasture, 2 swamp.
+- **94 spaces in total** if everything is used.
+- **56 number discs** for 47 spaces that need one (39 hexes + 8 river spaces): 4x 2, 6x each of 3, 4, 5, 6, 8, 9, 10, 11, 4x 12.
+- **11 loose ports:** 5x 3:1, 2x wool, 1x each of brick, wood, wheat, ore. **8 fishing grounds** for the coast.
+- **21 frame pieces,** counting the barbarian-track frame that swaps in for a base frame.
+- The rulebooks for these boxes mention no terrain hex with a second terrain on its back.
 
 The sections below cover every box, including ones not owned.
 
