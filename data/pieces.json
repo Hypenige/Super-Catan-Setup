@@ -1,0 +1,1072 @@
+{
+ "about": "Board-relevant Catan pieces per box, transcribed from the official rulebooks on catan.com. One entry per physical tile type; a tile with two faces can only be used as ONE of them at a time.",
+ "pips": {
+  "2": 1,
+  "3": 2,
+  "4": 3,
+  "5": 4,
+  "6": 5,
+  "8": 5,
+  "9": 4,
+  "10": 3,
+  "11": 2,
+  "12": 1
+ },
+ "terrain_resource": {
+  "hills": "brick",
+  "forest": "wood",
+  "pasture": "wool",
+  "fields": "wheat",
+  "mountains": "ore",
+  "gold": "any",
+  "desert": null,
+  "sea": null,
+  "swamp": null
+ },
+ "sets": [
+  {
+   "id": "base",
+   "name": "CATAN base game",
+   "edition": "6th (2025)",
+   "players": "3-4",
+   "requires": [],
+   "source": "CN3081",
+   "printed": {
+    "hexes": 19,
+    "discs": 18
+   },
+   "hexes": [
+    {
+     "faces": [
+      "hills"
+     ],
+     "count": 3
+    },
+    {
+     "faces": [
+      "forest"
+     ],
+     "count": 4
+    },
+    {
+     "faces": [
+      "pasture"
+     ],
+     "count": 4
+    },
+    {
+     "faces": [
+      "fields"
+     ],
+     "count": 4
+    },
+    {
+     "faces": [
+      "mountains"
+     ],
+     "count": 3
+    },
+    {
+     "faces": [
+      "desert"
+     ],
+     "count": 1
+    }
+   ],
+   "discs": {
+    "2": 1,
+    "3": 2,
+    "4": 2,
+    "5": 2,
+    "6": 2,
+    "8": 2,
+    "9": 2,
+    "10": 2,
+    "11": 2,
+    "12": 1
+   },
+   "ports_on_frame": {
+    "3:1": 4,
+    "brick": 1,
+    "wood": 1,
+    "wool": 1,
+    "wheat": 1,
+    "ore": 1
+   },
+   "frame_pieces": 6,
+   "frame_note": "Reverse side is plain sea (no coast, no ports); use it with Seafarers and Explorers & Pirates."
+  },
+  {
+   "id": "base_5_6",
+   "name": "CATAN 5-6 Player Expansion",
+   "edition": "6th (2025)",
+   "players": "5-6",
+   "requires": [
+    "base"
+   ],
+   "source": "CN3082",
+   "printed": {
+    "hexes": 11,
+    "discs": 28
+   },
+   "hexes": [
+    {
+     "faces": [
+      "hills"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "forest"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "pasture"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "fields"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "mountains"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "desert"
+     ],
+     "count": 1
+    }
+   ],
+   "discs": {
+    "2": 2,
+    "3": 3,
+    "4": 3,
+    "5": 3,
+    "6": 3,
+    "8": 3,
+    "9": 3,
+    "10": 3,
+    "11": 3,
+    "12": 2
+   },
+   "ports_on_frame": {
+    "3:1": 1,
+    "wool": 1
+   },
+   "frame_pieces": 4,
+   "disc_note": "These 28 discs REPLACE the base 18 in the official 5-6 game. Seafarers 5-6 uses both sets together."
+  },
+  {
+   "id": "seafarers",
+   "name": "Seafarers",
+   "edition": "6th (2025)",
+   "players": "3-4",
+   "requires": [
+    "base"
+   ],
+   "source": "CN3083",
+   "printed": {
+    "hexes": 30,
+    "discs": 10
+   },
+   "hexes": [
+    {
+     "faces": [
+      "sea"
+     ],
+     "count": 19
+    },
+    {
+     "faces": [
+      "hills"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "forest"
+     ],
+     "count": 1
+    },
+    {
+     "faces": [
+      "pasture"
+     ],
+     "count": 1
+    },
+    {
+     "faces": [
+      "fields"
+     ],
+     "count": 1
+    },
+    {
+     "faces": [
+      "mountains"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "gold"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "desert"
+     ],
+     "count": 2
+    }
+   ],
+   "discs": {
+    "2": 1,
+    "3": 1,
+    "4": 1,
+    "5": 1,
+    "6": 1,
+    "8": 1,
+    "9": 1,
+    "10": 1,
+    "11": 1,
+    "12": 1
+   },
+   "port_tokens": {
+    "3:1": 5,
+    "brick": 1,
+    "wood": 1,
+    "wool": 1,
+    "wheat": 1,
+    "ore": 1
+   },
+   "frame_pieces": 6
+  },
+  {
+   "id": "seafarers_5_6",
+   "name": "Seafarers 5-6 Player Expansion",
+   "edition": "6th (2025)",
+   "players": "5-6",
+   "requires": [
+    "base",
+    "base_5_6",
+    "seafarers"
+   ],
+   "source": "CN3084",
+   "printed": {
+    "hexes": 10,
+    "discs": 0
+   },
+   "hexes": [
+    {
+     "faces": [
+      "sea"
+     ],
+     "count": 7
+    },
+    {
+     "faces": [
+      "gold"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "desert"
+     ],
+     "count": 1
+    }
+   ],
+   "discs": {},
+   "port_tokens": {
+    "wool": 1
+   },
+   "frame_pieces": 2,
+   "edition_note": "The 2023 5th-edition box lists 2 harbor tokens instead of 1."
+  },
+  {
+   "id": "cities_knights",
+   "name": "Cities & Knights",
+   "edition": "6th (2025)",
+   "players": "3-4",
+   "requires": [
+    "base"
+   ],
+   "source": "CN3087",
+   "printed": {
+    "hexes": 0,
+    "discs": 0
+   },
+   "hexes": [],
+   "discs": {},
+   "frame_pieces": 1,
+   "frame_note": "Barbarian-track frame replaces base frame 1-2; shows one 3:1 port."
+  },
+  {
+   "id": "cities_knights_5_6",
+   "name": "Cities & Knights 5-6 Player Expansion",
+   "edition": "6th (2025)",
+   "players": "5-6",
+   "requires": [
+    "base",
+    "base_5_6",
+    "cities_knights"
+   ],
+   "source": "CN3088",
+   "printed": {
+    "hexes": 0,
+    "discs": 0
+   },
+   "hexes": [],
+   "discs": {},
+   "frame_pieces": 0
+  },
+  {
+   "id": "traders_barbarians",
+   "name": "Traders & Barbarians",
+   "edition": "6th (2025)",
+   "players": "2-4",
+   "requires": [
+    "base"
+   ],
+   "source": "CN3089",
+   "printed": {
+    "hexes": 6,
+    "discs": 0
+   },
+   "hexes": [
+    {
+     "faces": [
+      "watering_hole"
+     ],
+     "count": 1,
+     "special": true
+    },
+    {
+     "faces": [
+      "lake"
+     ],
+     "count": 1,
+     "special": true
+    },
+    {
+     "faces": [
+      "castle_barbarian_attack"
+     ],
+     "count": 1,
+     "special": true
+    },
+    {
+     "faces": [
+      "quarry"
+     ],
+     "count": 1,
+     "special": true
+    },
+    {
+     "faces": [
+      "glassworks"
+     ],
+     "count": 1,
+     "special": true
+    },
+    {
+     "faces": [
+      "castle_trade"
+     ],
+     "count": 1,
+     "special": true
+    }
+   ],
+   "multi_hex_tiles": [
+    {
+     "name": "three-hex river",
+     "count": 1,
+     "cells": [
+      "mountains",
+      "hills",
+      "swamp"
+     ]
+    },
+    {
+     "name": "four-hex river",
+     "count": 1,
+     "cells": [
+      "mountains",
+      "hills",
+      "pasture",
+      "swamp"
+     ]
+    }
+   ],
+   "discs": {},
+   "fishing_grounds": {
+    "4": 1,
+    "5": 1,
+    "6": 1,
+    "8": 1,
+    "9": 1,
+    "10": 1
+   },
+   "lake_numbers": [
+    [
+     2,
+     3,
+     11,
+     12
+    ]
+   ],
+   "frame_pieces": 0,
+   "edition_note": "5th edition supplies the 4-hex river as 2 separate tiles, calls the watering hole 'oasis', and includes replacement frame pieces."
+  },
+  {
+   "id": "traders_barbarians_5_6",
+   "name": "Traders & Barbarians 5-6 Player Expansion",
+   "edition": "6th (2025)",
+   "players": "5-6",
+   "requires": [
+    "base",
+    "base_5_6",
+    "traders_barbarians"
+   ],
+   "source": "CN3090",
+   "printed": {
+    "hexes": 8,
+    "discs": 0
+   },
+   "hexes": [
+    {
+     "faces": [
+      "watering_hole"
+     ],
+     "count": 1,
+     "special": true
+    },
+    {
+     "faces": [
+      "lake"
+     ],
+     "count": 1,
+     "special": true
+    },
+    {
+     "faces": [
+      "castle_barbarian_attack"
+     ],
+     "count": 1,
+     "special": true
+    },
+    {
+     "faces": [
+      "quarry"
+     ],
+     "count": 2,
+     "special": true
+    },
+    {
+     "faces": [
+      "glassworks"
+     ],
+     "count": 2,
+     "special": true
+    },
+    {
+     "faces": [
+      "castle_trade"
+     ],
+     "count": 1,
+     "special": true
+    }
+   ],
+   "multi_hex_tiles": [
+    {
+     "name": "three-hex river",
+     "count": 1,
+     "cells": [
+      "mountains",
+      "pasture",
+      "pasture"
+     ]
+    }
+   ],
+   "discs": {},
+   "fishing_grounds": {
+    "5": 1,
+    "9": 1
+   },
+   "lake_numbers": [
+    [
+     4,
+     10
+    ]
+   ],
+   "frame_pieces": 2,
+   "edition_note": "5th edition supplies this river as 2 separate tiles (mountains + double pasture)."
+  },
+  {
+   "id": "explorers_pirates",
+   "name": "Explorers & Pirates",
+   "edition": "6th (2025)",
+   "players": "2-4",
+   "requires": [
+    "base"
+   ],
+   "source": "CN3085",
+   "printed": {
+    "hexes": 58,
+    "discs": 12
+   },
+   "hexes": [
+    {
+     "faces": [
+      "hills"
+     ],
+     "count": 1,
+     "explore_back": "parrot"
+    },
+    {
+     "faces": [
+      "forest"
+     ],
+     "count": 1,
+     "explore_back": "parrot"
+    },
+    {
+     "faces": [
+      "pasture"
+     ],
+     "count": 1,
+     "explore_back": "parrot"
+    },
+    {
+     "faces": [
+      "fields"
+     ],
+     "count": 1,
+     "explore_back": "parrot"
+    },
+    {
+     "faces": [
+      "mountains"
+     ],
+     "count": 2,
+     "explore_back": "parrot"
+    },
+    {
+     "faces": [
+      "sea"
+     ],
+     "count": 2,
+     "explore_back": "parrot"
+    },
+    {
+     "faces": [
+      "gold"
+     ],
+     "count": 3,
+     "explore_back": "parrot"
+    },
+    {
+     "faces": [
+      "fish_shoal"
+     ],
+     "count": 3,
+     "explore_back": "parrot"
+    },
+    {
+     "faces": [
+      "spice_farm"
+     ],
+     "count": 3,
+     "explore_back": "parrot"
+    },
+    {
+     "faces": [
+      "hills"
+     ],
+     "count": 1,
+     "explore_back": "goose"
+    },
+    {
+     "faces": [
+      "forest"
+     ],
+     "count": 1,
+     "explore_back": "goose"
+    },
+    {
+     "faces": [
+      "pasture"
+     ],
+     "count": 1,
+     "explore_back": "goose"
+    },
+    {
+     "faces": [
+      "fields"
+     ],
+     "count": 2,
+     "explore_back": "goose"
+    },
+    {
+     "faces": [
+      "mountains"
+     ],
+     "count": 1,
+     "explore_back": "goose"
+    },
+    {
+     "faces": [
+      "sea"
+     ],
+     "count": 2,
+     "explore_back": "goose"
+    },
+    {
+     "faces": [
+      "gold"
+     ],
+     "count": 3,
+     "explore_back": "goose"
+    },
+    {
+     "faces": [
+      "fish_shoal"
+     ],
+     "count": 3,
+     "explore_back": "goose"
+    },
+    {
+     "faces": [
+      "spice_farm"
+     ],
+     "count": 3,
+     "explore_back": "goose"
+    },
+    {
+     "faces": [
+      "sea"
+     ],
+     "count": 23
+    },
+    {
+     "faces": [
+      "council_of_catan"
+     ],
+     "count": 1,
+     "special": true
+    }
+   ],
+   "discs": {
+    "3": 1,
+    "4": 2,
+    "5": 2,
+    "6": 1,
+    "8": 1,
+    "9": 2,
+    "10": 2,
+    "11": 1
+   },
+   "disc_backs": {
+    "parrot": [
+     3,
+     4,
+     5,
+     6,
+     9,
+     10
+    ],
+    "goose": [
+     4,
+     5,
+     8,
+     9,
+     10,
+     11
+    ]
+   },
+   "frame_pieces": 11,
+   "frame_note": "8 sea frame pieces (one has a pasture hex attached) + 3 mission-track frame pieces.",
+   "edition_note": "5th edition uses green-moon / orange-sun backs instead of parrot / goose."
+  },
+  {
+   "id": "explorers_pirates_5_6",
+   "name": "Explorers & Pirates 5-6 Player Expansion",
+   "edition": "6th (2025)",
+   "players": "5-6",
+   "requires": [
+    "base",
+    "base_5_6",
+    "explorers_pirates"
+   ],
+   "source": "CN3086",
+   "printed": {
+    "hexes": 17,
+    "discs": 6
+   },
+   "hexes": [
+    {
+     "faces": [
+      "forest"
+     ],
+     "count": 1,
+     "explore_back": "parrot"
+    },
+    {
+     "faces": [
+      "fields"
+     ],
+     "count": 1,
+     "explore_back": "parrot"
+    },
+    {
+     "faces": [
+      "mountains"
+     ],
+     "count": 1,
+     "explore_back": "parrot"
+    },
+    {
+     "faces": [
+      "gold"
+     ],
+     "count": 1,
+     "explore_back": "parrot"
+    },
+    {
+     "faces": [
+      "hills"
+     ],
+     "count": 1,
+     "explore_back": "goose"
+    },
+    {
+     "faces": [
+      "pasture"
+     ],
+     "count": 1,
+     "explore_back": "goose"
+    },
+    {
+     "faces": [
+      "mountains"
+     ],
+     "count": 1,
+     "explore_back": "goose"
+    },
+    {
+     "faces": [
+      "gold"
+     ],
+     "count": 1,
+     "explore_back": "goose"
+    },
+    {
+     "faces": [
+      "sea"
+     ],
+     "count": 9
+    }
+   ],
+   "discs": {
+    "2": 1,
+    "3": 1,
+    "4": 1,
+    "5": 1,
+    "9": 1,
+    "10": 1
+   },
+   "disc_backs": {
+    "parrot": [
+     2,
+     5,
+     9
+    ],
+    "goose": [
+     3,
+     4,
+     10
+    ]
+   },
+   "frame_pieces": 0
+  },
+  {
+   "id": "treasures_dragons",
+   "name": "Treasures, Dragons & Adventurers",
+   "edition": "5th-ed. era (rulebook 2021)",
+   "players": "3-4",
+   "requires": [
+    "base",
+    "seafarers",
+    "cities_knights"
+   ],
+   "source": "TDA rulebook 210107",
+   "printed": {
+    "hexes": 18,
+    "discs": 12
+   },
+   "hexes": [
+    {
+     "faces": [
+      "forest"
+     ],
+     "count": 3
+    },
+    {
+     "faces": [
+      "hills"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "pasture"
+     ],
+     "count": 3
+    },
+    {
+     "faces": [
+      "fields"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "mountains"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "sea",
+      "desert"
+     ],
+     "count": 6
+    }
+   ],
+   "discs": {
+    "3": 1,
+    "4": 2,
+    "5": 2,
+    "6": 1,
+    "8": 1,
+    "9": 2,
+    "10": 2,
+    "11": 1
+   },
+   "frame_pieces": 2
+  },
+  {
+   "id": "sea_robbers",
+   "name": "Legend of the Sea Robbers",
+   "edition": "2017",
+   "players": "3-4",
+   "requires": [
+    "base",
+    "seafarers"
+   ],
+   "source": "Sea Robbers rulebook 171009",
+   "printed": {
+    "hexes": 10,
+    "discs": 2
+   },
+   "hexes": [
+    {
+     "faces": [
+      "forest",
+      "sea"
+     ],
+     "count": 1
+    },
+    {
+     "faces": [
+      "desert",
+      "sea"
+     ],
+     "count": 1
+    },
+    {
+     "faces": [
+      "sea"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "spice_farm"
+     ],
+     "count": 4
+    },
+    {
+     "faces": [
+      "gold"
+     ],
+     "count": 2
+    }
+   ],
+   "discs": {
+    "5": 1,
+    "6": 1
+   },
+   "frame_pieces": null
+  },
+  {
+   "id": "conquerors",
+   "name": "Legend of the Conquerors",
+   "edition": "2020",
+   "players": "3-4",
+   "requires": [
+    "base",
+    "cities_knights"
+   ],
+   "source": "Conquerors rulebook 210112",
+   "printed": {
+    "hexes": 24,
+    "discs": 15
+   },
+   "hexes": [
+    {
+     "faces": [
+      "swamp"
+     ],
+     "count": 9
+    },
+    {
+     "faces": [
+      "pasture"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "fields"
+     ],
+     "count": 3
+    },
+    {
+     "faces": [
+      "forest"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "hills"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "mountains"
+     ],
+     "count": 2
+    },
+    {
+     "faces": [
+      "pasture",
+      "swamp"
+     ],
+     "count": 1
+    },
+    {
+     "faces": [
+      "forest",
+      "swamp"
+     ],
+     "count": 1
+    },
+    {
+     "faces": [
+      "hills",
+      "swamp"
+     ],
+     "count": 1
+    },
+    {
+     "faces": [
+      "mountains",
+      "swamp"
+     ],
+     "count": 1
+    }
+   ],
+   "discs": {
+    "2": 2,
+    "3": 1,
+    "4": 2,
+    "5": 2,
+    "6": 1,
+    "8": 1,
+    "9": 1,
+    "10": 2,
+    "11": 1,
+    "12": 2
+   },
+   "port_tokens": {
+    "brick": 1,
+    "wood": 1,
+    "wool": 1,
+    "wheat": 1,
+    "ore": 1
+   },
+   "frame_pieces": 9,
+   "data_note": "Component page prints 1 plain mountains and a heading of 10 number tokens; the chapter tables show 2 and 15, which are used here.",
+   "port_note": "Two-sided: trade station on one side, 2:1 harbor on the other."
+  },
+  {
+   "id": "oil_springs",
+   "name": "Oil Springs (mini scenario)",
+   "edition": "2011",
+   "players": "3-6",
+   "requires": [
+    "base"
+   ],
+   "source": "Oil Springs rules",
+   "printed": {
+    "hexes": 0,
+    "discs": 0
+   },
+   "hexes": [],
+   "discs": {},
+   "overlay_tiles": {
+    "oil_spring": 4
+   },
+   "frame_pieces": 0
+  },
+  {
+   "id": "crop_trust",
+   "name": "Crop Trust (scenario)",
+   "edition": "2018",
+   "players": "3-4",
+   "requires": [
+    "base"
+   ],
+   "source": "Crop Trust rules 180705",
+   "printed": {
+    "hexes": 1,
+    "discs": 1
+   },
+   "hexes": [
+    {
+     "faces": [
+      "fields"
+     ],
+     "count": 1
+    }
+   ],
+   "discs": {
+    "9": 1
+   },
+   "frame_pieces": 0
+  }
+ ]
+}
