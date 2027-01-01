@@ -6,7 +6,9 @@ Makes big Catan boards from the pieces you own, then has bots play thousands of 
 
 1. Download [`fair-catan.html`](fair-catan.html) and double-click it. It opens in Chrome, Edge or Firefox. Nothing to install, and it works offline.
 2. Choose players, islands and whether you play Cities & Knights, then press **Find a fair board**.
-3. Print the result and build it.
+3. Print the result and build it. The picture shows where each border piece goes, including the barbarian track.
+
+**Wide, all 70 hexes** is the official Seafarers 5-6 border made one hex wider, using two single border pieces from the base 5-6 box that the official layout leaves over. The fit was worked out from rulebook diagrams, so trust your real pieces over the picture. **Official, 63 hexes** is the rulebook's own border.
 
 ## How it decides
 
@@ -20,7 +22,7 @@ A board's unfairness score adds up three things (seats count double, because nob
 - **Starting spots:** how much more some starting places win than others, typically (root mean square) no more than 6 points.
 - **Winner's lead:** how far the winner finishes ahead of the other players' average, as a share of the winner's points. The limit is 36%. Someone always wins, so this never gets near zero: test boards ranged from about 32% to 37%.
 
-The last two limits are our own choice, based on 56 test boards. Tick **Show how often each starting spot won** to see the spots on the board.
+The last two limits are our own choice, based on 56 test boards. Open **Fairness results** and tick the box there to see each starting spot's win rate on the board.
 
 ## What the bots play
 

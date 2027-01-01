@@ -8,7 +8,25 @@ const PIPS = [0, 0, 1, 2, 3, 4, 5, 0, 5, 4, 3, 2, 1];
 const GOLD = 5, DESERT = 6, SEA = 7;
 // Everything in the owner's six 6th-edition boxes (see data/owned.json).
 const SUPPLY = { terrain: [7, 7, 7, 7, 7, 4, 5, 26], discs: { 2: 4, 3: 6, 4: 6, 5: 6, 6: 6, 8: 6, 9: 6, 10: 6, 11: 6, 12: 4 }, ports: [0, 1, 2, 2, 3, 4, 5, 5, 5, 5, 5] };
-const SIZES = { 70: [6, 7, 8, 9, 10, 9, 8, 7, 6], 63: [8, 9, 10, 9, 10, 9, 8] };
+// Hexes per row, top to bottom. 63 is the official Seafarers 5-6 frame; '70w' is that frame made one hex wider, so every
+// hex is used. Both have a short middle row because the two side border pieces carry a sea hex of their own. 70 has no frame.
+const SIZES = { '70w': [9, 10, 11, 10, 11, 10, 9], 63: [8, 9, 10, 9, 10, 9, 8], 70: [6, 7, 8, 9, 10, 9, 8, 7, 6] };
+/* Border pieces as polygons in board coordinates, traced from the rulebook diagrams. */
+function frame(size, ck) {
+  if (String(size) === '70') return null;
+  const n = SIZES[size][0], a = n - 1, t = a + 3, out = [], rot = p => p.map(q => [-q[0], 18 - q[1]]), zig = (x0, x1) => { const r = []; for (let x = x0; x <= x1; x++) r.push([x, (x - a) % 2 ? -1 : -2]); return r; };
+  const add = (kind, p, both) => { out.push({ kind, p }); if (both !== false) out.push({ kind, p: rot(p) }); };
+  const top = zig(a - 4, a + 1); // right-hand end of the top edge
+  add('Base', [[a - 4, -4], ...top, [a + 2, -2], [a + 1.33, -4]]);
+  add('Base', [[a + 2, -2], [a + 1, -1], [a + 1, 1], [a + 2, 2], [a + 2, 4], [a + 3, 5], [a + 3, 7], [a + 4, 8], [a + 4.66, 6.16]]);
+  add('Base', [[-a, -4], [-a, -2], [-a - 1, -1], [-a - 1, 1], [-a - 2, 2], [-a - 2, 4], [-a - 3, 5], [-a - 4, 4], [-a - 1.33, -4]]);
+  add('Side', [[t, 7], [t + 1, 8], [t + 1.66, 6.16], [t + 1.66, 11.84], [t + 1, 14], [t, 13], [t, 11], [t - 1, 10], [t - 1, 8]]);
+  let x = -a; for (const w of n === 9 ? [2, 1, 1, 2] : [2, 1, 2]) { add(w === 2 ? 'Double' : 'Single', [[x, -4], ...zig(x, x + 2 * w), [x + 2 * w, -4]]); x += 2 * w; }
+  if (ck) { const b = out[1], X = -a; b.kind = 'Barbarians'; // the rotated top-right piece = bottom left
+    b.p = [...zig(a - 4, a + 1).map(q => [-q[0], 18 - q[1]]), [X - 2, 20], [X - .86, 23.56], [X + 3.53, 23.56], [X + 4, 22]];
+    b.track = [[3.3, 21.8], [2.49, 21.5], [1.66, 22.16], [1.08, 22.7], [.42, 22.6], [-.31, 22.42], [-.77, 21.56], [-1.03, 20.4]].map(q => [X + q[0], q[1]]); b.robber = [X - .15, 20.75]; }
+  return out;
+}
 
 function RNG(seed) { // xorshift32, seeded and repeatable
   let s = (seed ^ 0x9e3779b9) | 0; if (!s) s = 1;
@@ -36,13 +54,19 @@ function geometry(size) {
     });
   });
   const cy = 3 * (rows.length - 1) / 2;
-  return geoCache[size] = { C, V, E, cy, w: Math.max.apply(null, rows) };
+  const xs = C.map(c => c.x), lo = Math.min(...xs), hi = Math.max(...xs);
+  return geoCache[size] = { C, V, E, cy, cx: (lo + hi) / 2, w: (hi - lo) / 2 + 1 };
 }
 
 /* ---------- board generator ---------- */
 function landMask(g, islands, rnd) { // -> island id per cell, -1 = sea
   const N = g.C.length, want = N - SUPPLY.terrain[SEA];
-  if (islands === 1) return g.C.map(c => c.n.length === 6 ? 0 : -1); // rim is exactly the 26 sea hexes
+  if (islands === 1) { // sea all round; long shapes have more edge than the 26 sea hexes cover, so some land reaches the edge
+    const id = g.C.map(c => c.n.length === 6 ? 0 : -1), rim = rnd.shuffle(id.map((k, i) => k < 0 ? i : -1).filter(i => i >= 0 && g.C[i].n.some(n => id[n] === 0)));
+    let left = want - id.filter(k => k === 0).length; const extra = [];
+    for (let gap = 2; gap >= 0 && left > 0; gap--) for (const c of rim) { if (!left) break; if (extra.includes(c) || (gap && g.C[c].n.some(n => extra.includes(n) || (gap > 1 && g.C[n].n.some(m => m !== c && extra.includes(m)))))) continue; extra.push(c); left--; }
+    extra.forEach(c => id[c] = 0); return id;
+  }
   for (let t = 0; t < 4000; t++) {
     const id = new Int8Array(N).fill(-1), size = new Array(islands).fill(0);
     let left = want;
@@ -74,9 +98,11 @@ function discMix(n, rnd) { // same proportions as the base game: one 2 and 12 fo
   const out = []; for (const v in d) { if (d[v] > SUPPLY.discs[v]) throw Error('not enough ' + v + ' discs'); for (let i = 0; i < d[v]; i++) out.push(+v); }
   return out;
 }
-function coastEdges(g, isl) { const r = []; g.E.forEach((e, i) => { const l = e.c.filter(c => isl[c] >= 0).length; if (l === 1) r.push(i); }); return r; }
-function placePorts(g, isl, rnd) {
-  const coast = coastEdges(g, isl), pos = e => [(g.V[g.E[e].a].x + g.V[g.E[e].b].x) / 2, (g.V[g.E[e].a].y + g.V[g.E[e].b].y) / 2 * .577];
+// the barbarian track is printed on the bottom-left border piece, so no port may cover it
+function onTrack(g, e) { const v = g.V[e.a], w = g.V[e.b], n = g.C.filter(c => c.y === 0).length; return e.c.length === 1 && v.y + w.y > 36 && (v.x + w.x) / 2 < -n + 5; }
+function coastEdges(g, isl, ck) { const r = []; g.E.forEach((e, i) => { if (ck && onTrack(g, e)) return; const l = e.c.filter(c => isl[c] >= 0).length; if (l === 1) r.push(i); }); return r; }
+function placePorts(g, isl, rnd, ck) {
+  const coast = coastEdges(g, isl, ck), pos = e => [(g.V[g.E[e].a].x + g.V[g.E[e].b].x) / 2, (g.V[g.E[e].a].y + g.V[g.E[e].b].y) / 2 * .577];
   const pick = [], used = new Set(), types = rnd.shuffle(SUPPLY.ports.slice());
   while (pick.length < types.length) {
     let best = -1, bd = -1;
@@ -112,7 +138,7 @@ function boardScore(g, b, opt) { // lower is better; only used to propose candid
   let s = 0; const C = g.C, pr = [0, 0, 0, 0, 0, 0], cx = [0, 0, 0, 0, 0], cy = [0, 0, 0, 0, 0], cn = [0, 0, 0, 0, 0], ip = [], ic = [];
   for (let i = 0; i < C.length; i++) {
     const t = b.terr[i], n = b.num[i]; if (t === SEA) continue;
-    if (t < 6) { const k = b.isl[i]; ip[k] = (ip[k] || 0) + PIPS[n]; ic[k] = (ic[k] || 0) + 1; pr[t] += PIPS[n]; if (t < 5) { cx[t] += C[i].x; cy[t] += (C[i].y - g.cy) * .577; cn[t]++; } else if (n === 6 || n === 8) s += 40; }
+    if (t < 6) { const k = b.isl[i]; ip[k] = (ip[k] || 0) + PIPS[n]; ic[k] = (ic[k] || 0) + 1; pr[t] += PIPS[n]; if (t < 5) { cx[t] += C[i].x - g.cx; cy[t] += (C[i].y - g.cy) * .577; cn[t]++; } else if (n === 6 || n === 8) s += 40; }
     for (const j of C[i].n) if (j > i && b.terr[j] !== SEA) {
       const m = b.num[j];
       if ((n === 6 || n === 8) && (m === 6 || m === 8)) s += 40;
@@ -133,7 +159,7 @@ function generate(opt, seed, iters) {
   if (!isl) throw Error('Could not fit ' + K + ' islands on this board size. Choose fewer islands.');
   const land = []; isl.forEach((k, i) => k >= 0 && land.push(i));
   const mix = terrainMix(land.length), tiles = []; mix.forEach((n, t) => { for (let i = 0; i < n; i++) tiles.push(t); }); rnd.shuffle(tiles);
-  const b = { size: opt.size, seed, islands: K, isl, terr: isl.map(() => SEA), num: isl.map(() => 0), ports: placePorts(g, isl, rnd) };
+  const b = { size: opt.size, seed, islands: K, isl, terr: isl.map(() => SEA), num: isl.map(() => 0), ports: placePorts(g, isl, rnd, opt.ck && String(opt.size) !== '70') };
   const discs = rnd.shuffle(discMix(land.length - mix[DESERT], rnd)); let d = 0;
   land.forEach((c, i) => { b.terr[c] = tiles[i]; if (tiles[i] !== DESERT) b.num[c] = discs[d++]; });
   let cur = boardScore(g, b, opt); iters = iters === undefined ? 5000 : iters;
@@ -462,6 +488,6 @@ function verdict(s) {
   const spot = pts(spotBias(s)), gap = s.gap / N;
   return { spot, gap, spotOk: spot <= SPOT_LIMIT, gapOk: gap <= GAP_LIMIT, spotLimit: SPOT_LIMIT, gapLimit: GAP_LIMIT, score: unfairness(s), fair: f, seats, worst, e, level: worst + e <= tol ? 'fair' : worst - e > tol ? 'unfair' : worst <= tol ? 'likely' : 'unclear', tol };
 }
-return { TERRAIN, PIPS, SUPPLY, SIZES, RNG, geometry, generate, check, boardScore, spotValues, draftSpread, prepare, play, simulate, emptyStats, merge, bias, spotBias, unfairness, gapOf, verdict, TARGET, COST };
+return { TERRAIN, PIPS, SUPPLY, SIZES, frame, onTrack, RNG, geometry, generate, check, boardScore, spotValues, draftSpread, prepare, play, simulate, emptyStats, merge, bias, spotBias, unfairness, gapOf, verdict, TARGET, COST };
 })();
 if (typeof module !== 'undefined') module.exports = Catan;
