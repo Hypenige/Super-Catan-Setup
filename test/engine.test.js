@@ -1,12 +1,12 @@
 // node test/engine.test.js  - setup rules, game invariants, repeatability
 const C = require('../src/engine.js'), assert = require('assert');
-let boards = 0, states = 0;
+let boards = 0, states = 0, fogBoards = 0, fogGames = 0, explored = 0; const badRed = new Set();
 const SHAPES = process.argv[2] ? process.argv[2].split(',') : ['70w', 70, 63], HOME = ['main', 'treasure', 'desert', 'ring'];
-for (const size of SHAPES) for (const kind of [1, 2, 3, 4, 0].concat(parseInt(size) === 70 && size !== '70w' ? [] : HOME)) for (const players of [3, 4, 6]) {
+for (const size of SHAPES) for (const kind of [1, 2, 3, 4, 0].concat(parseInt(size) === 70 && size !== '70w' ? [] : HOME.concat('fog'))) for (const players of [3, 4, 6]) {
   const opt = typeof kind === 'string' ? { size, mode: kind, islands: 0, players, ck: players !== 4 } : { size, islands: kind, players, ck: players !== 4 }, home = HOME.includes(kind);
   for (let s = 1; s <= 3; s++) {
     const b = C.generate(opt, s * 77 + parseInt(size), 1500); boards++;
-    if (parseInt(size) === 70) for (let t = 0; t < 8; t++) assert.strictEqual(b.terr.filter(x => x === t).length, C.SUPPLY.terrain[t], 'every hex used');
+    if (parseInt(size) === 70) for (let t = 0; t < 8; t++) assert.strictEqual(b.terr.concat(b.fog ? b.fog.terr : []).filter(x => x === t).length, C.SUPPLY.terrain[t], 'every hex used');
     b.num.forEach((n, i) => { if (n === 2 || n === 12) C.geometry(size).C[i].n.forEach(j => assert(b.num[j] !== 2 && b.num[j] !== 12, '2s and 12s never touch')); });
     assert.deepStrictEqual(C.check(b), [], JSON.stringify(opt));
     assert.deepStrictEqual(C.generate(opt, s * 77 + parseInt(size), 1500), b, 'same seed, same board');
@@ -17,10 +17,16 @@ for (const size of SHAPES) for (const kind of [1, 2, 3, 4, 0].concat(parseInt(si
       const reg = k => b.isl.map((q, i) => q === k ? i : -1).filter(i => i >= 0); for (let k = 0; k < b.islands; k++) { const cells = reg(k), seen = new Set([cells[0]]), st = [cells[0]]; while (st.length) for (const n of g.C[st.pop()].n) if (b.isl[n] === k && !seen.has(n)) { seen.add(n); st.push(n); } assert.strictEqual(seen.size, cells.length, kind + ' region in one piece'); }
       b.ports.forEach(p => assert(g.E[p.e].c.some(c => b.isl[c] === 0), 'ports are on the main island'));
     }
+    if (kind === 'fog') { assert(b.fog.terr.length >= 15 && b.terr.includes(6) && !b.terr.includes(5), 'fog hides the gold, a desert stays in sight'); fogBoards++; }
     for (let k = 0; k < 3; k++) {
+      let last = null; const before = JSON.stringify(b);
       const r = C.play(P, opt, k + 1, d => {
         if (home) for (const p of d.pl) assert(p.starts.every(v => g.V[v].c.every(c => b.isl[c] <= 0)), 'starts only on the main island');
         states++;
+        if (b.fog) { const q = d.P.b, left = q.terr.filter(t => t === 8).length; last = q; assert.strictEqual(left, d.P.stack.length, 'one hex drawn per space');
+          d.eOwn.forEach((o, e) => { if (o >= 0) for (const v of [d.E[e].a, d.E[e].b]) assert(d.V[v].c.every(c => q.terr[c] !== 8), 'reaching fog always reveals it'); });
+          for (let t = 0; t < 8; t++) assert.strictEqual(q.terr.concat(d.P.stack).filter(x => x === t).length, b.terr.concat(b.fog.terr).filter(x => x === t).length, 'no hex lost');
+          q.num.forEach((m, i) => { assert.strictEqual(m > 0, q.terr[i] < 6, 'every producing hex has a disc'); assert(!m || d.P.byNum[m].includes(i)); if (m === 2 || m === 12) g.C[i].n.forEach(j => assert(q.num[j] !== 2 && q.num[j] !== 12)); if ((m === 6 || m === 8) && (q.terr[i] === 5 || g.C[i].n.some(j => q.num[j] === 6 || q.num[j] === 8))) badRed.add(size + players + s + k); }); }
         for (let i = 0; i < 8; i++) { let t = d.bank[i]; for (const p of d.pl) { assert(p.h[i] >= 0, 'negative card'); t += p.h[i]; } assert(d.bank[i] >= 0); assert.strictEqual(t, d.cap[i], 'cards are conserved'); }
         for (const p of d.pl) {
           assert(p.city.length <= 4 && p.roads <= 15 && p.ships <= 15, 'piece limits'); if (!opt.ck) assert(p.set.length <= 5);
@@ -32,6 +38,7 @@ for (const size of SHAPES) for (const kind of [1, 2, 3, 4, 0].concat(parseInt(si
         d.vOwn.forEach((o, v) => { if (o >= 0) { assert(d.P.build[v]); d.V[v].n.forEach(w => assert(d.vOwn[w] < 0, 'distance rule')); } });
         d.eOwn.forEach((o, e) => { if (o >= 0) assert(d.eShip[e] ? d.P.ship[e] : d.P.road[e], 'edge type'); });
       });
+      if (b.fog) { assert.strictEqual(JSON.stringify(b), before, 'a game never changes the board'); fogGames++; explored += r.landed; assert.strictEqual(r.landed, b.fog.terr.length - last.terr.filter(t => t === 8).length); }
       if (r.winner >= 0) assert(r.vps[r.winner] >= C.TARGET(opt), 'winner reached the target');
     }
   }
@@ -50,4 +57,5 @@ assert(Math.abs(C.gapOf([10, 5, 5], 0) - .5) < 1e-9); assert.strictEqual(C.gapOf
   const lop = mk(even, .3); lop.spotW[0] = 2000; lop.spotW[1] = 0; assert(C.unfairness(lop) > C.unfairness(mk(even, .3)), 'lopsided starts score as less fair');
   const opt = { size: 70, islands: 3, players: 6, ck: true }, b = C.generate(opt, 5, 1500), s = C.simulate(b, opt, 200, 1); assert(Object.keys(s.spotN).length > 25, 'starts move around'); assert.strictEqual(Object.values(s.spotN).reduce((a, x) => a + x, 0), 200 * 12);
   assert.deepStrictEqual(C.merge(C.simulate(b, opt, 50, 1), C.simulate(b, opt, 50, 51)).spotN, C.simulate(b, opt, 100, 1).spotN); }
+if (fogGames) { assert(explored / fogGames > 4, 'bots explore'); assert(badRed.size <= fogGames * .1, 'a 6 or 8 only breaks a rule when no other disc is left'); console.log(`fog: ${fogBoards} boards, ${(explored / fogGames).toFixed(1)} hexes explored per game, ${badRed.size} of ${fogGames} games ran out of legal discs`); }
 console.log(`ok: ${boards} boards legal and repeatable, ${states} game turns checked`);

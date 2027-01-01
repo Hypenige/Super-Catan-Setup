@@ -5,7 +5,7 @@ var Catan = (function () {
 'use strict';
 const TERRAIN = ['Hills', 'Forest', 'Pasture', 'Fields', 'Mountains', 'Gold', 'Desert', 'Sea'];
 const PIPS = [0, 0, 1, 2, 3, 4, 5, 0, 5, 4, 3, 2, 1];
-const GOLD = 5, DESERT = 6, SEA = 7;
+const GOLD = 5, DESERT = 6, SEA = 7, FOG = 8; // FOG: a space left empty until someone explores it
 // Everything in the owner's six 6th-edition boxes (see data/owned.json).
 const SUPPLY = { terrain: [7, 7, 7, 7, 7, 4, 5, 26], discs: { 2: 4, 3: 6, 4: 6, 5: 6, 6: 6, 8: 6, 9: 6, 10: 6, 11: 6, 12: 4 }, ports: [0, 1, 2, 2, 3, 4, 5, 5, 5, 5, 5] };
 // Hexes per row, top to bottom. 63 is the official Seafarers 5-6 frame; '70w' is that frame made one hex wider, so every
@@ -60,12 +60,13 @@ function geometry(size) {
 
 /* ---------- scenarios ----------
    home: starts only on region 0; bonus: points for a first settlement on each new region; win: points to win without
-   Cities & Knights. 'main' and 'desert' follow Heading for New Shores and Through the Desert; the others are our own. */
+   Cities & Knights. 'main', 'desert' and 'fog' follow Heading for New Shores, Through the Desert and The Fog Islands; the others are our own. */
 const MODES = {
   main: { name: 'Main island and small islands', home: 1, bonus: 2, win: 14 },
   treasure: { name: 'Treasure islands', home: 1, bonus: 2, win: 14 },
   desert: { name: 'Across the desert', home: 1, bonus: 2, win: 14 },
   ring: { name: 'Ring island', home: 1, bonus: 2, win: 12 },
+  fog: { name: 'Fog islands', home: 0, bonus: 0, win: 12 },
   islands: { name: 'Several islands', home: 0, bonus: 1, win: 12 },
   one: { name: 'One big island', home: 0, bonus: 0, win: 10 }
 };
@@ -111,6 +112,30 @@ function scenarioMask(g, opt, rnd) { // -> { isl: region per cell (0 = main), wa
   }
   return null;
 }
+/* Fog islands: two visible islands with a band of unexplored spaces between them and open sea on both sides of the band.
+   The fog's hexes and discs are a shuffled stack, so a board only fixes what is in the stack, not where it lands. */
+const fogPlan = land => land > 40 ? { seen: 28, sea: 6, desert: 2 } : { seen: 25, sea: 5, desert: 1 }; // desert: how many of them hide in the fog
+function fogMask(g, land, rnd) { // -> { isl: 0 left, 1 right, -1 sea or fog; fog: unexplored cells }
+  const N = g.C.length, { seen, sea } = fogPlan(land), F = land - seen + sea;
+  for (let t = 0; t < 3000; t++) {
+    const shift = []; let x = (rnd() - .5) * 3; for (let r = 0; r < 12; r++) { shift.push(x); x = Math.max(-3, Math.min(3, x + (rnd() - .5) * 3)); }
+    const far = g.C.map((c, i) => [Math.abs(c.x - g.cx - shift[c.y / 3]) + rnd() * 1.5, i]).sort((a, c) => a[0] - c[0]), fog = far.slice(0, F).map(q => q[1]), isFog = new Set(fog);
+    const isl = g.C.map((c, i) => isFog.has(i) || c.n.some(n => isFog.has(n)) ? -1 : c.x < g.cx + shift[c.y / 3] ? 0 : 1), joined = k => { const a = []; isl.forEach((q, i) => q === k && a.push(i)); if (!a.length) return 0; const got = new Set([a[0]]), st = [a[0]]; while (st.length) for (const n of g.C[st.pop()].n) if (isl[n] === k && !got.has(n)) { got.add(n); st.push(n); } return got.size === a.length ? a.length : 0; };
+    if (isl.some((k, i) => k === 0 && g.C[i].n.some(n => isl[n] === 1))) continue;
+    const extra = rnd.int(2); let ok = true;
+    for (const k of [0, 1]) { let n = joined(k); const goal = k === extra ? Math.ceil(seen / 2) : Math.floor(seen / 2); // trim each side to size, keeping it in one piece
+      for (let q = 0; n > goal && q < 300; q++) { const c = rnd.int(N); if (isl[c] !== k) continue; isl[c] = -1; if (joined(k)) n--; else isl[c] = k; } if (n !== goal) ok = false; }
+    if (ok) return { isl, wall: [], fog: fog.sort((a, c) => a - c) };
+  }
+  return null;
+}
+function fogStack(mix, discs, land, rnd) { // what goes face down; takes it out of mix and discs. 2s and 12s stay in sight so they can never touch
+  const { seen, desert } = fogPlan(land), terr = new Array(fogPlan(land).sea).fill(SEA), take = t => { mix[t]--; terr.push(t); };
+  while (mix[GOLD]) take(GOLD); for (let i = 0; i < desert; i++) take(DESERT);
+  let order = []; while (terr.length < land - seen + fogPlan(land).sea) { if (!order.length) order = rnd.shuffle([0, 1, 2, 3, 4]); take(order.pop()); }
+  const num = [6, 8], need = land - seen - desert; order = []; while (num.length < need) { if (!order.length) order = rnd.shuffle([3, 4, 5, 9, 10, 11]); num.push(order.pop()); }
+  for (const n of num) discs.splice(discs.indexOf(n), 1); return { terr, num };
+}
 function landMask(g, islands, rnd) { // -> island id per cell, -1 = sea
   const N = g.C.length, want = N - SUPPLY.terrain[SEA];
   if (islands === 1) { // sea all round; long shapes have more edge than the 26 sea hexes cover, so some land reaches the edge
@@ -138,7 +163,7 @@ function landMask(g, islands, rnd) { // -> island id per cell, -1 = sea
   return null;
 }
 function terrainMix(land, mode) {
-  if (land < 44 && MODES[mode].home) return mode === 'desert' ? [6, 6, 6, 6, 6, 2, 5] : [6, 6, 6, 6, 6, 4, 3]; // keep enough gold and desert for the scenario
+  if (land < 44 && (MODES[mode].home || mode === 'fog')) return mode === 'desert' ? [6, 6, 6, 6, 6, 2, 5] : [6, 6, 6, 6, 6, 4, 3]; // keep enough gold and desert for the scenario
   let m = Math.min(7, Math.floor((land - 1) / 5)), r = land - 5 * m;
   const gold = Math.min(4, Math.floor(r / 2)), desert = r - gold;
   return [m, m, m, m, m, gold, desert];
@@ -192,9 +217,9 @@ function draftSpread(g, val, n, start) { // two picks each in snake order; sprea
 function boardScore(g, b, opt, start) { // lower is better; only used to propose candidates, games decide
   let s = 0; const C = g.C, pr = [0, 0, 0, 0, 0, 0], cx = [0, 0, 0, 0, 0], cy = [0, 0, 0, 0, 0], cn = [0, 0, 0, 0, 0], ip = [], ic = [];
   for (let i = 0; i < C.length; i++) {
-    const t = b.terr[i], n = b.num[i]; if (t === SEA) continue;
+    const t = b.terr[i], n = b.num[i]; if (t >= SEA) continue;
     if (t < 6) { const k = b.isl[i]; ip[k] = (ip[k] || 0) + PIPS[n]; ic[k] = (ic[k] || 0) + 1; pr[t] += PIPS[n]; if (t < 5) { cx[t] += C[i].x - g.cx; cy[t] += (C[i].y - g.cy) * .577; cn[t]++; } else if (n === 6 || n === 8) s += 40; }
-    for (const j of C[i].n) if (j > i && b.terr[j] !== SEA) {
+    for (const j of C[i].n) if (j > i && b.terr[j] < SEA) {
       const m = b.num[j];
       if ((n === 6 || n === 8) && (m === 6 || m === 8)) s += 40;
       if (n && n === m) s += 6;
@@ -215,17 +240,17 @@ function generate(opt, seed, iters) { // never hands back a board that breaks a 
 }
 function draw(opt, seed, iters, rnd) {
   const g = geometry(opt.size), mode = modeKey(opt), K = mode === 'one' ? 1 : opt.islands > 1 ? opt.islands : 2 + rnd.int(2);
-  const plan = MODES[mode].home ? scenarioMask(g, opt, rnd) : { isl: landMask(g, K, rnd), wall: [] };
+  const all = g.C.length - SUPPLY.terrain[SEA], plan = mode === 'fog' ? fogMask(g, all, rnd) : MODES[mode].home ? scenarioMask(g, opt, rnd) : { isl: landMask(g, K, rnd), wall: [] };
   if (!plan || !plan.isl) throw Error('Could not fit this scenario on this board. Try the 70-hex board or fewer islands.');
   const isl = plan.isl, wall = new Set(plan.wall);
   // which terrain may go where: the desert wall stays put, and treasure and ring boards keep gold off the main island and desert on it
   const gold2 = mode === 'treasure' || mode === 'ring', allowed = (c, t) => wall.size ? wall.has(c) === (t === DESERT) : !gold2 || (t === GOLD ? isl[c] > 0 : t === DESERT ? isl[c] === 0 : true);
   const land = []; isl.forEach((k, i) => k >= 0 && land.push(i));
-  const mix = terrainMix(land.length, mode), tiles = [], spot = rnd.shuffle(land.slice()), got = {};
+  const inFog = new Set(plan.fog), mix = terrainMix(all, mode), discs = rnd.shuffle(discMix(all - mix[DESERT], rnd)), stack = plan.fog && fogStack(mix, discs, all, rnd), tiles = [], spot = rnd.shuffle(land.slice()), got = {};
   for (const t of [DESERT, GOLD, 0, 1, 2, 3, 4]) for (let i = 0; i < mix[t]; i++) { const k = spot.findIndex(c => allowed(c, t)); if (k < 0) throw Error('Could not place all the terrain. Try again.'); got[spot.splice(k, 1)[0]] = t; }
   land.forEach(c => tiles.push(got[c]));
-  const b = { size: opt.size, seed, mode, islands: Math.max(...isl) + 1, isl, terr: isl.map(() => SEA), num: isl.map(() => 0), ports: placePorts(g, MODES[mode].home ? isl.map(k => k > 0 ? -2 : k) : isl, rnd, opt.ck && String(opt.size) !== '70') };
-  const discs = rnd.shuffle(discMix(land.length - mix[DESERT], rnd)); let d = 0;
+  const b = { size: opt.size, seed, mode, islands: Math.max(...isl) + 1, isl, terr: isl.map((_, i) => inFog.has(i) ? FOG : SEA), num: isl.map(() => 0), ports: placePorts(g, isl.map((k, i) => (MODES[mode].home && k > 0) || inFog.has(i) ? -2 : k), rnd, opt.ck && String(opt.size) !== '70') };
+  if (stack) b.fog = stack; let d = 0;
   land.forEach((c, i) => { b.terr[c] = tiles[i]; if (tiles[i] !== DESERT) b.num[c] = discs[d++]; });
   const start = startSpots(g, b, opt); let cur = boardScore(g, b, opt, start); iters = iters === undefined ? 5000 : iters;
   for (let i = 0; i < iters; i++) { // simulated annealing by swapping terrain, discs or port types
@@ -242,11 +267,14 @@ function draw(opt, seed, iters, rnd) {
   b.score = cur; return b;
 }
 function check(b, older) { // list of broken setup rules; empty = legal. older: a saved board from before the 2 and 12 rule
-  const g = geometry(b.size), bad = [], cnt = new Array(8).fill(0), d = {};
+  const g = geometry(b.size), bad = [], cnt = new Array(9).fill(0), d = {}, fog = b.fog || { terr: [], num: [] };
   b.terr.forEach((t, i) => { cnt[t]++; const n = b.num[i]; if (n) d[n] = (d[n] || 0) + 1; if ((t < 6) !== (n > 0)) bad.push('disc/terrain mismatch at ' + i);
     if (n === 6 || n === 8) { if (t === GOLD) bad.push('red disc on gold'); for (const j of g.C[i].n) if (j > i && (b.num[j] === 6 || b.num[j] === 8)) bad.push('red discs touch'); }
     if (!older && (n === 2 || n === 12)) for (const j of g.C[i].n) if (j > i && (b.num[j] === 2 || b.num[j] === 12)) bad.push('2s and 12s touch');
-    if (t !== SEA) for (const j of g.C[i].n) if (b.terr[j] !== SEA && b.isl[i] !== b.isl[j] && !(b.mode === 'desert' && (t === DESERT || b.terr[j] === DESERT))) bad.push('islands touch'); });
+    if (t === FOG && g.C[i].n.some(j => b.terr[j] < SEA)) bad.push('fog touches land');
+    if (t < SEA) for (const j of g.C[i].n) if (b.terr[j] < SEA && b.isl[i] !== b.isl[j] && !(b.mode === 'desert' && (t === DESERT || b.terr[j] === DESERT))) bad.push('islands touch'); });
+  if (cnt[FOG] !== fog.terr.length || fog.num.length !== fog.terr.filter(t => t < 6).length || fog.terr.some(t => !(t >= 0 && t <= SEA))) bad.push('fog stack does not match the board');
+  if (fog.num.some(n => n === 2 || n === 12)) bad.push('2s and 12s in the fog'); fog.terr.forEach(t => cnt[t]++); fog.num.forEach(n => d[n] = (d[n] || 0) + 1); cnt.length = 8;
   cnt.forEach((n, t) => n > SUPPLY.terrain[t] && bad.push('too many ' + TERRAIN[t])); for (const n in d) if (d[n] > SUPPLY.discs[n]) bad.push('too many ' + n + 's');
   if (b.mode === 'treasure' || b.mode === 'ring') b.terr.forEach((t, i) => { if (t === GOLD && b.isl[i] === 0) bad.push('gold on the main island'); });
   const seen = new Set(); for (const p of b.ports) for (const v of [g.E[p.e].a, g.E[p.e].b]) { if (seen.has(v)) bad.push('ports touch'); seen.add(v); }
@@ -261,7 +289,7 @@ const TARGET = opt => opt.target || modeOf(opt).win + (opt.ck ? (modeKey(opt) ==
 
 function prepare(b, ck, opt) { // everything about a board that does not change between games
   const g = geometry(b.size), nV = g.V.length, nE = g.E.length;
-  const land = c => b.terr[c] !== SEA, P = { g, b, nV, nE };
+  const land = c => b.terr[c] < SEA, P = { g, b, nV, nE };
   P.build = g.V.map(v => v.c.some(land));
   P.road = g.E.map(e => e.c.some(land)); P.ship = g.E.map(e => e.c.length < 2 || e.c.some(c => !land(c)));
   P.port = new Int8Array(nV).fill(-1); for (const p of b.ports) { P.port[g.E[p.e].a] = p.t; P.port[g.E[p.e].b] = p.t; }
@@ -275,15 +303,22 @@ function prepare(b, ck, opt) { // everything about a board that does not change 
   return P;
 }
 
+// a private copy of the board for one game: fog is revealed differently every time
+function fogGame(P, rnd) {
+  const b = Object.assign({}, P.b, { terr: P.b.terr.slice(), num: P.b.num.slice() });
+  return Object.assign({}, P, { b, build: P.build.slice(), road: P.road.slice(), ship: P.ship.slice(), byNum: P.byNum.map(a => a.slice()), stack: rnd.shuffle(P.b.fog.terr.slice()), discs: rnd.shuffle(P.b.fog.num.slice()), hidden: P.g.V.map(v => v.c.filter(c => b.terr[c] === FOG).length) });
+}
+
 function play(P, opt, seed, debug) {
-  const { g, b, nV, nE } = P, V = g.V, E = g.E, C = g.C, n = opt.players, ck = !!opt.ck, goalVP = TARGET(opt), bonus = modeOf(opt).bonus, rnd = RNG(seed);
+  const rnd = RNG(seed); if (P.b.fog) P = fogGame(P, rnd);
+  const { g, b, nV, nE } = P, V = g.V, E = g.E, C = g.C, n = opt.players, ck = !!opt.ck, goalVP = TARGET(opt), bonus = modeOf(opt).bonus, hidden = P.hidden;
   const vOwn = new Int8Array(nV).fill(-1), vCity = new Uint8Array(nV), eOwn = new Int8Array(nE).fill(-1), eShip = new Uint8Array(nE);
   const big = n > 4, cap = [0, 1, 2, 3, 4].map(() => big ? 24 : 19).concat([0, 0, 0].map(() => ck ? (big ? 18 : 12) : 0)), bank = cap.slice();
   let robber = ck ? -1 : (P.deserts.length ? P.deserts[rnd.int(P.deserts.length)] : -1), robberOn = !ck, ver = 1, army = -1, route = -1, routeLen = 4, merchant = -1, merchantT = -1, turns = 0, winner = -1;
   const W = ck ? RES_W_CK : RES_W;
   const pl = []; for (let i = 0; i < n; i++) { // each bot gets its own random taste, independent of seat
     const j = (c, k) => c * Math.exp(k * (rnd() + rnd() - 1));
-    pl.push({ i, h: new Array(8).fill(0), rate: new Array(8).fill(0), ratio: [4, 4, 4, 4, 4, 4, 4, 4], starts: [], set: [], city: [], roads: 0, ships: 0, dev: [], fresh: [], knights: 0, vpx: 0, homes: 0, len: 0, taste: { res: W.map(x => j(x, .25)), settle: j(1, .3), city: j(1, .3), dev: j(1, .5), imp: j(1, .4), def: j(1, .4) },
+    pl.push({ i, h: new Array(8).fill(0), rate: new Array(8).fill(0), ratio: [4, 4, 4, 4, 4, 4, 4, 4], starts: [], set: [], city: [], roads: 0, ships: 0, dev: [], fresh: [], knights: 0, vpx: 0, homes: 0, len: 0, taste: { res: W.map(x => j(x, .25)), settle: j(1, .3), city: j(1, .3), dev: j(1, .5), imp: j(1, .4), def: j(1, .4), fog: hidden ? j(1, .4) * (opt.fogTaste ? opt.fogTaste[i] : 1) : 0 },
       tr: [0, 0, 0], meta: 0, kn: [0, 0, 0], act: [0, 0, 0], walls: 0, cards: [], crane: 0, fleet: -1, siteV: 0, site: null });
   }
   let devDeck = []; const put = (k, m) => { for (let i = 0; i < m; i++) devDeck.push(k); }; // K knight, V point, R roads, M monopoly, I invention
@@ -303,7 +338,7 @@ function play(P, opt, seed, debug) {
   const randomCard = p => { let k = rnd.int(hand(p)); for (let i = 0; i < 8; i++) { if (k < p.h[i]) return i; k -= p.h[i]; } return -1; };
   const steal = (to, from) => { if (!hand(from)) return; const r = randomCard(from); from.h[r]--; to.h[r]++; };
   const discardHalf = p => { let k = hand(p) >> 1; while (k--) { let w = -1, m = -1; for (let i = 0; i < 8; i++) if (p.h[i]) { const s = p.h[i] * (1.2 - Math.min(.5, p.rate[i])) + rnd() * .5; if (s > m) { m = s; w = i; } } p.h[w]--; bank[w]++; } };
-  const freeSpot = v => { if (!P.build[v] || vOwn[v] >= 0) return false; for (const a of V[v].n) if (vOwn[a] >= 0) return false; return true; };
+  const freeSpot = v => P.build[v] && clear(v), clear = v => { if (vOwn[v] >= 0) return false; for (const a of V[v].n) if (vOwn[a] >= 0) return false; return true; };
 
   function produceRate(p, v, k) { for (const c of V[v].c) { const t = b.terr[c]; if (t > 5) continue; const q = PIPS[b.num[c]] / 36 * k; if (t === GOLD) { for (let r = 0; r < 5; r++) p.rate[r] += q / 5; } else p.rate[t] += q; } }
   function cityRate(p, v, k) { if (!ck) return produceRate(p, v, k); for (const c of V[v].c) { const t = b.terr[c]; if (t > 5) continue; const q = PIPS[b.num[c]] / 36 * k; if (t === GOLD) for (let r = 0; r < 5; r++) p.rate[r] += q / 5; else p.rate[COMM[t] || t] += q; } }
@@ -321,7 +356,15 @@ function play(P, opt, seed, debug) {
     const top = m >= 5 ? pl.filter(p => p.len === m) : [];
     if (route < 0 || pl[route].len < m || m < 5) { route = top.length === 1 ? top[0].i : -1; routeLen = route >= 0 ? m : 4; }
   }
-  function addEdge(p, e, ship) { eOwn[e] = p.i; eShip[e] = ship ? 1 : 0; ship ? p.ships++ : p.roads++; ver++; p.len = longest(p); checkRoute(); }
+  function addEdge(p, e, ship) { eOwn[e] = p.i; eShip[e] = ship ? 1 : 0; ship ? p.ships++ : p.roads++; ver++; p.len = longest(p); checkRoute(); if (hidden) for (const v of [E[e].a, E[e].b]) if (hidden[v]) for (const c of V[v].c) if (b.terr[c] === FOG) explore(p, c); }
+  function explore(p, c) { // draw a hex; land also gets a disc and gives one card. A 6 or 8 that breaks a setup rule is swapped for the next disc that fits
+    const t = b.terr[c] = P.stack.pop(); landed++; ver++; for (const v of C[c].v) hidden[v]--;
+    for (const e of C[c].e) { const at = E[e].c; P.road[e] = at.some(x => b.terr[x] < SEA); P.ship[e] = at.length < 2 || at.some(x => b.terr[x] >= SEA); }
+    if (t === SEA) return; for (const v of C[c].v) P.build[v] = true;
+    if (t < 6) { const fits = m => (m !== 6 && m !== 8) || (t !== GOLD && !C[c].n.some(j => b.num[j] === 6 || b.num[j] === 8)); let k = P.discs.length - 1; while (k >= 0 && !fits(P.discs[k])) k--; if (k < 0) k = P.discs.length - 1;
+      const m = P.discs.splice(k, 1)[0]; b.num[c] = m; P.byNum[m].push(c); gain(p, t === GOLD ? need(p) : t, 1); }
+    P.val = spotValues(g, b, ck);
+  }
   function addSettle(p, v, setup) {
     vOwn[v] = p.i; p.set.push(v); produceRate(p, v, 1); ratios(p); ver++; const k = P.isl[v];
     if (setup) p.homes |= 1 << k; else if (bonus && !(p.homes >> k & 1)) { p.homes |= 1 << k; p.vpx += bonus; landed++; }
@@ -336,22 +379,25 @@ function play(P, opt, seed, debug) {
     const push = (v, k, d, e) => { const s = v * 2 + k; if (dist[s] < 0) { dist[s] = d; from[s] = e; queue[qt++] = s; } };
     for (let e = 0; e < nE; e++) if (eOwn[e] === p.i) for (const v of [E[e].a, E[e].b]) if (vOwn[v] < 0) push(v, eShip[e], 0, -1); else if (vOwn[v] === p.i) { push(v, 0, 0, -1); push(v, 1, 0, -1); }
     for (const v of p.set) { push(v, 0, 0, -1); push(v, 1, 0, -1); } for (const v of p.city) { push(v, 0, 0, -1); push(v, 1, 0, -1); }
-    let best = null, bs = 0; const g0 = Math.max(.25, 1 - vp(p) / goalVP);
+    const pLand = hidden && P.stack.length ? P.stack.filter(t => t < 6).length / P.stack.length : 0; let best = null, bs = 0, sail = null, ss = 0; const g0 = Math.max(.25, 1 - vp(p) / goalVP);
     while (qh < qt) {
       const s = queue[qh++], v = s >> 1, k = s & 1, d = dist[s];
-      if (freeSpot(v)) {
-        let val = 0; for (const c of V[v].c) { const t = b.terr[c]; if (t < 6) val += PIPS[b.num[c]] * p.taste.res[t] * (t < 5 && p.rate[t] < .03 ? 1.4 : 1); }
+      const dark = hidden ? hidden[v] : 0; // unexplored hexes here: bots know what is left in the stack, not where it is
+      if (dark) { const gain1 = dark * pLand, sc = (3 * gain1 + 5) / (1.5 + d); if (sc > ss) { ss = sc; sail = { d, s, value: 3 * gain1 + 5 }; } }
+      if (freeSpot(v) || (dark && clear(v))) {
+        let val = 3.3 * dark * pLand; for (const c of V[v].c) { const t = b.terr[c]; if (t < 6) val += PIPS[b.num[c]] * p.taste.res[t] * (t < 5 && p.rate[t] < .03 ? 1.4 : 1); }
         if (P.port[v] >= 0) val += 1.5;
-        const isNew = bonus > 0 && !(p.homes >> P.isl[v] & 1), value = 10 + (isNew ? 10 * bonus : 0) + 1.3 * val * g0, sc = value / (2.2 + 1.1 * d);
+        const isNew = bonus > 0 && !(p.homes >> P.isl[v] & 1), value = (10 + (isNew ? 10 * bonus : 0) + 1.3 * val * g0) * (P.build[v] ? 1 : 1 - Math.pow(1 - pLand, dark)) + 2 * dark * pLand, sc = value / (2.2 + 1.1 * d);
         if (sc > bs) { bs = sc; best = { v, d, s, value, pts: isNew ? 1 + bonus : 1 }; }
       }
       if (d >= reach || (vOwn[v] >= 0 && vOwn[v] !== p.i)) continue;
       for (const e of V[v].e) if (eOwn[e] < 0 && (k ? P.ship[e] : P.road[e])) push(E[e].a === v ? E[e].b : E[e].a, k, d + 1, e);
     }
-    if (best && best.d) { // walk back to the first edge of the path
-      let s = best.s, nr = 0, ns = 0, e = -1, k = s & 1; while (from[s] >= 0) { e = from[s]; k ? ns++ : nr++; const v = s >> 1; s = (E[e].a === v ? E[e].b : E[e].a) * 2 + k; }
-      best.e = e; best.ship = k; best.nr = nr; best.ns = ns;
+    for (const t of [best, sail]) if (t && t.d) { // walk back to the first edge of the path
+      let s = t.s, nr = 0, ns = 0, e = -1, k = s & 1; while (from[s] >= 0) { e = from[s]; k ? ns++ : nr++; const v = s >> 1; s = (E[e].a === v ? E[e].b : E[e].a) * 2 + k; }
+      t.e = e; t.ship = k; t.nr = nr; t.ns = ns;
     }
+    p.sail = sail;
     return p.site = best;
   }
   function routeEdge(p) { // one edge that would take or extend toward Longest Route
@@ -393,6 +439,8 @@ function play(P, opt, seed, debug) {
       if (!site.d) go(value, COST.settle, COST.settle, () => addSettle(p, site.v), pts);
       else if (p.roads + site.nr <= 15 && p.ships + site.ns <= 15) { const st = site.ship ? COST.ship : COST.road; go(value, add(add(COST.settle, COST.road, site.nr), COST.ship, site.ns), st, () => addEdge(p, site.e, site.ship), 0); }
     }
+    const sail = hidden && p.sail; if (sail && p.roads + sail.nr <= 15 && p.ships + sail.ns <= 15) { // explore: each land hex found pays a card back and may be worth settling
+      const st = sail.ship ? COST.ship : COST.road; go(sail.value * p.taste.fog, add(add([0, 0, 0, 0, 0, 0, 0, 0], COST.road, sail.nr), COST.ship, sail.ns), st, () => addEdge(p, sail.e, sail.ship), 0); }
     if (p.set.length && p.city.length < 4) {
       let bv = -1, m = -1; for (const v of p.set) { let q = 0; for (const c of V[v].c) { const t = b.terr[c]; if (t < 6) q += PIPS[b.num[c]] * p.taste.res[t]; } if (q > m) { m = q; bv = v; } }
       const cost = p.medicine ? [0, 0, 0, 1, 2, 0, 0, 0] : COST.city;
@@ -501,7 +549,7 @@ function play(P, opt, seed, debug) {
     for (let v = 0; v < nV; v++) { if (P.open[v] < 0 || !freeSpot(v)) continue; let s = P.open[v]; for (const c of V[v].c) { const t = b.terr[c]; if (t < 5) { s += PIPS[b.num[c]] * (p.taste.res[t] - W[t]) * .6; if (second && p.rate[t] < .01) s += 1.1; } } s *= 1 + (rnd() - .5) * loose; if (s > bs) { bs = s; bv = v; } }
     addSettle(p, bv, true); p.starts.push(bv);
     if (second) { for (const c of V[bv].c) { const t = b.terr[c]; if (t < 5) gain(p, t, 1); else if (t === GOLD) gain(p, need(p), 1); } if (ck) addCity(p, bv); }
-    let be = -1, bsh = 0, m = -1e9; for (const e of V[bv].e) { const u = E[e].a === bv ? E[e].b : E[e].a; for (let ship = 0; ship < 2; ship++) { if (!(ship ? P.ship[e] : P.road[e]) || eOwn[e] >= 0) continue; let s = rnd() * .5 - ship * .8; for (const w of V[u].n) if (w !== bv && freeSpot(w)) s = Math.max(s, P.val[w] + rnd() * .5 - ship * .8); if (s > m) { m = s; be = e; bsh = ship; } } }
+    let be = -1, bsh = 0, m = -1e9; for (const e of V[bv].e) { const u = E[e].a === bv ? E[e].b : E[e].a; for (let ship = 0; ship < 2; ship++) { if (!(ship ? P.ship[e] : P.road[e]) || eOwn[e] >= 0) continue; let s = rnd() * .5 - ship * .8; for (const w of V[u].n) if (w !== bv && freeSpot(w)) s = Math.max(s, P.val[w] + rnd() * .5 - ship * .8); if (hidden) s += 3 * hidden[u]; if (s > m) { m = s; be = e; bsh = ship; } } }
     addEdge(p, be, bsh);
   }
 
@@ -555,9 +603,10 @@ const pts = v => 100 * Math.sqrt(Math.max(0, v));
 function unfairness(s) { const g = s.games - s.draws; return g ? 2 * pts(bias(s)) + pts(spotBias(s)) + 100 * s.gap / g : 1e9; }
 // Limits for the last two come from 56 test boards: typical boards score about 5 points and 34%, the worst about 8 and 37%.
 // Scenarios with 2-point bonuses naturally end further apart (test boards averaged up to 41%), so they get a looser lead limit.
+// Fog does too: the luck of what each player finds spreads scores (untested boards averaged 37 to 40% with 6 players and Cities & Knights).
 const SPOT_LIMIT = 6, GAP_LIMIT = .36, GAP_LIMIT_BONUS = .39;
 function verdict(s, opt) {
-  const gapLimit = opt && modeOf(opt).bonus > 1 ? GAP_LIMIT_BONUS : GAP_LIMIT;
+  const gapLimit = opt && (modeOf(opt).bonus > 1 || modeKey(opt) === 'fog') ? GAP_LIMIT_BONUS : GAP_LIMIT;
   const N = s.games - s.draws, f = 1 / s.n, z = { 3: 2.39, 4: 2.5, 5: 2.58, 6: 2.64 }[s.n] || 2.64; // 95% for all seats together
   const seats = s.wins.map(w => { const p = w / N, e = z * Math.sqrt(f * (1 - f) / N); return { p, e, off: p - f }; });
   const worst = seats.reduce((a, x) => Math.max(a, Math.abs(x.off)), 0), e = seats[0].e, tol = .025;
