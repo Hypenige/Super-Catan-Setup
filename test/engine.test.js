@@ -1,18 +1,25 @@
 // node test/engine.test.js  - setup rules, game invariants, repeatability
 const C = require('../src/engine.js'), assert = require('assert');
 let boards = 0, states = 0;
-for (const size of (process.argv[2] ? process.argv[2].split(',') : ['70w', 70, 63])) for (const islands of [1, 2, 3, 4, 0]) for (const players of [3, 4, 6]) {
-  const opt = { size, islands, players, ck: players !== 4 };
+const SHAPES = process.argv[2] ? process.argv[2].split(',') : ['70w', 70, 63], HOME = ['main', 'treasure', 'desert', 'ring'];
+for (const size of SHAPES) for (const kind of [1, 2, 3, 4, 0].concat(parseInt(size) === 70 && size !== '70w' ? [] : HOME)) for (const players of [3, 4, 6]) {
+  const opt = typeof kind === 'string' ? { size, mode: kind, islands: 0, players, ck: players !== 4 } : { size, islands: kind, players, ck: players !== 4 }, home = HOME.includes(kind);
   for (let s = 1; s <= 3; s++) {
     const b = C.generate(opt, s * 77 + parseInt(size), 1500); boards++;
     if (parseInt(size) === 70) for (let t = 0; t < 8; t++) assert.strictEqual(b.terr.filter(x => x === t).length, C.SUPPLY.terrain[t], 'every hex used');
+    b.num.forEach((n, i) => { if (n === 2 || n === 12) C.geometry(size).C[i].n.forEach(j => assert(b.num[j] !== 2 && b.num[j] !== 12, '2s and 12s never touch')); });
     assert.deepStrictEqual(C.check(b), [], JSON.stringify(opt));
     assert.deepStrictEqual(C.generate(opt, s * 77 + parseInt(size), 1500), b, 'same seed, same board');
     if (opt.ck && size !== 70 && size !== '70') b.ports.forEach(p => assert(!C.onTrack(C.geometry(size), C.geometry(size).E[p.e]), 'port on the barbarian track'));
-    assert.strictEqual(b.ports.length, 11, 'all ports placed');
-    const P = C.prepare(b, opt.ck);
+    assert(home ? b.ports.length >= 7 && new Set(b.ports.map(p => p.t)).size === 6 : b.ports.length === 11, 'ports placed: ' + b.ports.length);
+    const P = C.prepare(b, opt.ck, opt), g = C.geometry(size);
+    if (home) { // the main island really is one piece of land, and everything else is cut off from it
+      const reg = k => b.isl.map((q, i) => q === k ? i : -1).filter(i => i >= 0); for (let k = 0; k < b.islands; k++) { const cells = reg(k), seen = new Set([cells[0]]), st = [cells[0]]; while (st.length) for (const n of g.C[st.pop()].n) if (b.isl[n] === k && !seen.has(n)) { seen.add(n); st.push(n); } assert.strictEqual(seen.size, cells.length, kind + ' region in one piece'); }
+      b.ports.forEach(p => assert(g.E[p.e].c.some(c => b.isl[c] === 0), 'ports are on the main island'));
+    }
     for (let k = 0; k < 3; k++) {
       const r = C.play(P, opt, k + 1, d => {
+        if (home) for (const p of d.pl) assert(p.starts.every(v => g.V[v].c.every(c => b.isl[c] <= 0)), 'starts only on the main island');
         states++;
         for (let i = 0; i < 8; i++) { let t = d.bank[i]; for (const p of d.pl) { assert(p.h[i] >= 0, 'negative card'); t += p.h[i]; } assert(d.bank[i] >= 0); assert.strictEqual(t, d.cap[i], 'cards are conserved'); }
         for (const p of d.pl) {
@@ -39,6 +46,7 @@ for (const [size, n] of [['70w', 9], [63, 8]]) { const f = C.frame(size, false),
 assert(Math.abs(C.gapOf([10, 5, 5], 0) - .5) < 1e-9); assert.strictEqual(C.gapOf([10, 10, 10], 1), 0);
 { const mk = (wins, gap) => { const s = C.emptyStats(4); s.games = 4000; s.wins = wins; s.gap = gap * 4000; for (let v = 0; v < 8; v++) { s.spotN[v] = 4000; s.spotW[v] = 1000; } return s; }, even = [1000, 1000, 1000, 1000];
   assert(C.unfairness(mk(even, .4)) > C.unfairness(mk(even, .3)), 'bigger winning leads score as less fair'); assert(C.unfairness(mk([1400, 900, 900, 800], .3)) > C.unfairness(mk(even, .3)));
+  assert(C.rank(mk([1250, 950, 900, 900], .3), { mode: 'main' }) > C.rank(mk(even, .37), { mode: 'main' }), 'a board over the seat limit ranks behind one that passes');
   const lop = mk(even, .3); lop.spotW[0] = 2000; lop.spotW[1] = 0; assert(C.unfairness(lop) > C.unfairness(mk(even, .3)), 'lopsided starts score as less fair');
   const opt = { size: 70, islands: 3, players: 6, ck: true }, b = C.generate(opt, 5, 1500), s = C.simulate(b, opt, 200, 1); assert(Object.keys(s.spotN).length > 25, 'starts move around'); assert.strictEqual(Object.values(s.spotN).reduce((a, x) => a + x, 0), 200 * 12);
   assert.deepStrictEqual(C.merge(C.simulate(b, opt, 50, 1), C.simulate(b, opt, 50, 51)).spotN, C.simulate(b, opt, 100, 1).spotN); }

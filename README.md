@@ -5,14 +5,27 @@ Makes big Catan boards from the pieces you own, then has bots play thousands of 
 ## Use it
 
 1. Download [`fair-catan.html`](fair-catan.html) and double-click it. It opens in Chrome, Edge or Firefox. Nothing to install, and it works offline.
-2. Choose players, islands and whether you play Cities & Knights, then press **Find a fair board**.
+2. Choose players, a scenario and whether you play Cities & Knights, then press **Find a fair board**.
 3. Print the result and build it. The picture shows where each border piece goes, including the barbarian track.
 
 **Wide, all 70 hexes** is the official Seafarers 5-6 border made one hex wider, using two single border pieces from the base 5-6 box that the official layout leaves over. The fit was worked out from rulebook diagrams, so trust your real pieces over the picture. **Official, 63 hexes** is the rulebook's own border.
 
+## Scenarios
+
+| Scenario | Where you start | Bonus for your first settlement in each new area | Points to win (with Cities & Knights) |
+|---|---|---|---|
+| Main island and small islands | Main island only | 2 | 14 (16) |
+| Treasure islands: all gold is on the small islands | Main island only | 2 | 14 (16) |
+| Across the desert: a desert wall cuts off land | Main island only | 2 | 14 (16) |
+| Ring island: gold island in a central lagoon | The ring only | 2 | 12 (14) |
+| Several islands | Anywhere | 1 | 12 (14) |
+| One big island | Anywhere | none | 10 (13) |
+
+The first and third follow the official Heading for New Shores and Through the Desert rules, on random maps. The rest are house scenarios. In the first four, ports are only on the main island.
+
 ## How it decides
 
-1. It draws candidate boards that follow the setup rules: no touching 6s and 8s, none of them on gold, no ports sharing a corner, and never more pieces than your boxes hold.
+1. It draws candidate boards that follow the setup rules: no touching 6s and 8s, no touching 2s and 12s, none of them on gold, no ports sharing a corner, and never more pieces than your boxes hold.
 2. Bots play on every candidate, starting in different places each game. The fairest ones get more games.
 3. The best board plays a fresh set of games that the search never saw. Only those count towards the verdict.
 
@@ -20,7 +33,7 @@ A board's unfairness score adds up three things (seats count double, because nob
 
 - **Seats:** every seat wins within 2.5 percentage points of an even share, after allowing for luck.
 - **Starting spots:** how much more some starting places win than others, typically (root mean square) no more than 6 points.
-- **Winner's lead:** how far the winner finishes ahead of the other players' average, as a share of the winner's points. The limit is 36%. Someone always wins, so this never gets near zero: test boards ranged from about 32% to 37%.
+- **Winner's lead:** how far the winner finishes ahead of the other players' average, as a share of the winner's points. The limit is 36%, or 39% in the scenarios with 2-point bonuses, where winners naturally finish further ahead. Someone always wins, so this never gets near zero: ordinary test boards ranged from about 32% to 37%.
 
 The last two limits are our own choice, based on 56 test boards. Open **Fairness results** and tick the box there to see each starting spot's win rate on the board.
 
@@ -34,7 +47,7 @@ Simplified or left out:
 - Alchemy, Invention, Diplomacy and Intrigue cards do nothing when drawn.
 - Ships don't move once built, and there is no pirate.
 - The bots are decent, not expert. A fair result means fair between equally skilled bots, which is good evidence for people but not proof.
-- House choices, not official rules: 12 points to win with several islands (14 with Cities & Knights), and 1 extra point for your first settlement on each new island.
+- The no-touching rule for 2s and 12s is a house rule, and so are the points for the house scenarios above.
 
 ## Files
 

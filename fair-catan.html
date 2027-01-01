@@ -13,7 +13,7 @@ header{background:var(--panel);border-bottom:1px solid var(--line);padding:16px 
 main{max-width:1440px;margin:0 auto;padding:24px 32px 48px}
 .opts{display:flex;flex-wrap:wrap;gap:16px;align-items:end}
 details{border-top:1px solid var(--line)}summary{cursor:pointer;font-weight:600;padding:12px 0}details[open]{padding-bottom:16px}
-header details{border:0;margin-top:8px}header summary{font-size:14px;padding:4px 0;color:var(--soft);width:max-content}header details[open]{padding:0}
+#about{margin:8px 0 0}header details{border:0;margin-top:4px}header summary{font-size:14px;padding:4px 0;color:var(--soft);width:max-content}header details[open]{padding:0}
 h1{font-size:24px;line-height:1.2;margin:0 0 8px;text-wrap:balance}
 h2{font-size:20px;line-height:1.3;margin:0 0 8px;text-wrap:balance}
 p{margin:0 0 16px;max-width:68ch}.soft{color:var(--soft)}.small{font-size:14px}
@@ -32,7 +32,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px}td,th{padding:4px 0;border-bottom:1px solid var(--line);text-align:left;font-weight:400}td:last-child{text-align:right}thead th{color:var(--soft)}thead th:last-child{text-align:right}
 text{font-family:inherit}#seats text{fill:var(--ink);font-size:14px;font-variant-numeric:tabular-nums}
 [hidden]{display:none!important}
-@media (max-width:640px){header{padding:16px}main{padding:16px 16px 48px}.opts{display:grid;grid-template-columns:1fr 1fr}.opts .go,.opts>#one{grid-column:1/-1}}
+@media (max-width:640px){header{padding:16px}main{padding:16px 16px 48px}.opts{display:grid;grid-template-columns:1fr 1fr}.opts>div{min-width:0}.opts .go,.opts>#one{grid-column:1/-1}}
 @media print{:root{--ink:#000;--soft:#333;--paper:#fff;--panel:#fff;--sea:#a9cdd2;--frame:#5f9ba6}header,.acts,.noprint{display:none!important}main{padding:0}@page{size:landscape}details[open]{break-before:page}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 </head>
@@ -42,10 +42,12 @@ text{font-family:inherit}#seats text{fill:var(--ink);font-size:14px;font-variant
   <div class="opts">
     <div><label for="players">Players</label><select id="players"><option>3</option><option>4</option><option>5</option><option selected>6</option></select></div>
     <div><label for="size">Board shape</label><select id="size"><option value="70w" selected>Wide, all 70 hexes</option><option value="63">Official, 63 hexes</option></select></div>
-    <div><label for="islands">Islands</label><select id="islands"><option value="1">One</option><option value="2">Two</option><option value="3" selected>Three</option><option value="4">Four</option><option value="0">Two or three</option></select></div>
+    <div><label for="mode">Scenario</label><select id="mode"></select></div>
+    <div id="many"><label for="islands">Islands</label><select id="islands"><option value="2">Two</option><option value="3" selected>Three</option><option value="4">Four</option><option value="0">Two or three</option></select></div>
     <label class="check" for="ck"><input type="checkbox" id="ck" checked>Cities &amp; Knights</label>
     <button class="go" id="go">Find a fair board</button>
   </div>
+  <p class="small soft" id="about"></p>
   <details><summary>More options</summary><div class="opts">
     <div><label for="depth">Search</label><select id="depth"><option value="0">Quick</option><option value="1" selected>Normal</option><option value="2">Deep</option></select></div>
     <div><label for="cores">Processor cores</label><select id="cores"></select></div>
@@ -124,7 +126,59 @@ function geometry(size) {
   return geoCache[size] = { C, V, E, cy, cx: (lo + hi) / 2, w: (hi - lo) / 2 + 1 };
 }
 
+/* ---------- scenarios ----------
+   home: starts only on region 0; bonus: points for a first settlement on each new region; win: points to win without
+   Cities & Knights. 'main' and 'desert' follow Heading for New Shores and Through the Desert; the others are our own. */
+const MODES = {
+  main: { name: 'Main island and small islands', home: 1, bonus: 2, win: 14 },
+  treasure: { name: 'Treasure islands', home: 1, bonus: 2, win: 14 },
+  desert: { name: 'Across the desert', home: 1, bonus: 2, win: 14 },
+  ring: { name: 'Ring island', home: 1, bonus: 2, win: 12 },
+  islands: { name: 'Several islands', home: 0, bonus: 1, win: 12 },
+  one: { name: 'One big island', home: 0, bonus: 0, win: 10 }
+};
+const modeKey = opt => opt.mode || (opt.islands === 1 ? 'one' : 'islands'), modeOf = opt => MODES[modeKey(opt)]; // boards saved before scenarios have no mode
+// where starting settlements may go: in home scenarios every non-desert hex beside the spot must be on the main island
+function startSpots(g, b, opt) { const home = modeOf(opt).home; return g.V.map(v => { let ok = false; for (const c of v.c) if (b.isl[c] >= 0) { if (home && b.isl[c] > 0) return false; ok = true; } return ok; }); }
+
 /* ---------- board generator ---------- */
+function scenarioMask(g, opt, rnd) { // -> { isl: region per cell (0 = main), wall: cells that must be desert }
+  const mode = modeKey(opt), N = g.C.length, want = N - SUPPLY.terrain[SEA], big = opt.players > 4, rows = SIZES[opt.size], first = []; rows.reduce((a, n, i) => (first[i] = a, a + n), 0);
+  for (let t = 0; t < 3000; t++) {
+    const id = new Int8Array(N).fill(-1), sea = new Uint8Array(N), wall = []; let left = want;
+    const put = (c, k) => { id[c] = k; left--; }, free = (c, k) => id[c] < 0 && !sea[c] && g.C[c].n.every(n => id[n] < 0 || id[n] === k);
+    if (mode === 'ring') {
+      const mid = first[3], len = 4 + rnd.int(2), s = mid + 1 + Math.floor((rows[3] - len - 2) / 2) + rnd.int(2); id.fill(0); left = 0;
+      for (let i = 0; i < len; i++) id[s + i] = 1;
+      let cut = N - want; for (let c = 0; c < N; c++) if (id[c] === 0 && g.C[c].n.some(n => id[n] === 1)) { id[c] = -1; cut--; }
+      // take more sea out of the ring without ever breaking it: land around the removed hex must be one unbroken run
+      const DIR = [[1, -3], [2, 0], [1, 3], [-1, 3], [-2, 0], [-1, -3]], at = {}; g.C.forEach((c, i) => at[c.x + ',' + c.y] = i);
+      const simple = c => { const a = DIR.map(d => { const n = at[(g.C[c].x + d[0]) + ',' + (g.C[c].y + d[1])]; return n !== undefined && id[n] === 0; }); let f = 0; a.forEach((q, i) => { if (q && !a[(i + 1) % 6]) f++; }); return f === 1 && a.filter(Boolean).length > 1; };
+      for (let tries = 0; cut > 0 && tries < 2000; tries++) { const c = rnd.int(N); if (id[c] === 0 && simple(c)) { id[c] = -1; cut--; } }
+      if (cut === 0) return { isl: Array.from(id), wall }; continue;
+    }
+    let M = want < 40 ? (big ? 27 : 20) : (big ? 28 : 25), seeds = [];
+    if (mode === 'desert') { // five deserts in a row next to the top or bottom edge, with a cut-off strip behind them
+      const up = rnd() < .5, r = up ? 1 : 5, e = up ? 0 : 6, n = rows[r], i = 1 + rnd.int(n - 6), x0 = g.C[first[r] + i].x; M -= big ? 3 : 2;
+      for (let k = 0; k < 5; k++) { const c = first[r] + i + k; put(c, 0); wall.push(c); M--; }
+      for (const k of [i - 1, i + 5]) sea[first[r] + k] = 1;
+      for (let k = 0; k < rows[e]; k++) { const c = first[e] + k, d = g.C[c].x - x0; if (d >= -1 && d <= 9) put(c, 1); else if (d === -3 || d === 11) sea[c] = 1; }
+      seeds = wall; M += 5;
+    } else put(rnd.int(N), 0);
+    const wallSet = new Set(wall), ok0 = c => id[c] < 0 && !sea[c] && g.C[c].n.every(n => id[n] <= 0);
+    let size = seeds.length || 1; const loose = 1 + rnd() * 2;
+    while (size < M) { const f = []; for (let c = 0; c < N; c++) if (ok0(c)) { const m = g.C[c].n.filter(n => id[n] === 0).length; if (m) for (let q = 0; q < Math.pow(m, loose); q++) f.push(c); } if (!f.length) break; put(f[rnd.int(f.length)], 0); size++; }
+    if (size < M) continue;
+    let k = mode === 'desert' ? 2 : 1;
+    while (left > 0) { // small islands of two to four hexes
+      const open = []; for (let c = 0; c < N; c++) if (!wallSet.has(c) && free(c, k)) open.push(c); if (!open.length) break;
+      let c = open[rnd.int(open.length)], s = 1; const goal = Math.min(left, 2 + rnd.int(3)); put(c, k);
+      while (s < goal) { const f = []; for (let d = 0; d < N; d++) if (free(d, k) && g.C[d].n.some(n => id[n] === k)) f.push(d); if (!f.length) break; put(f[rnd.int(f.length)], k); s++; } k++;
+    }
+    if (left === 0 && k >= 4 && k <= 9) return { isl: Array.from(id), wall };
+  }
+  return null;
+}
 function landMask(g, islands, rnd) { // -> island id per cell, -1 = sea
   const N = g.C.length, want = N - SUPPLY.terrain[SEA];
   if (islands === 1) { // sea all round; long shapes have more edge than the 26 sea hexes cover, so some land reaches the edge
@@ -151,7 +205,8 @@ function landMask(g, islands, rnd) { // -> island id per cell, -1 = sea
   }
   return null;
 }
-function terrainMix(land) {
+function terrainMix(land, mode) {
+  if (land < 44 && MODES[mode].home) return mode === 'desert' ? [6, 6, 6, 6, 6, 2, 5] : [6, 6, 6, 6, 6, 4, 3]; // keep enough gold and desert for the scenario
   let m = Math.min(7, Math.floor((land - 1) / 5)), r = land - 5 * m;
   const gold = Math.min(4, Math.floor(r / 2)), desert = r - gold;
   return [m, m, m, m, m, gold, desert];
@@ -166,11 +221,11 @@ function discMix(n, rnd) { // same proportions as the base game: one 2 and 12 fo
 }
 // the barbarian track is printed on the bottom-left border piece, so no port may cover it
 function onTrack(g, e) { const v = g.V[e.a], w = g.V[e.b], n = g.C.filter(c => c.y === 0).length; return e.c.length === 1 && v.y + w.y > 36 && (v.x + w.x) / 2 < -n + 5; }
-function coastEdges(g, isl, ck) { const r = []; g.E.forEach((e, i) => { if (ck && onTrack(g, e)) return; const l = e.c.filter(c => isl[c] >= 0).length; if (l === 1) r.push(i); }); return r; }
+function coastEdges(g, isl, ck) { const r = []; g.E.forEach((e, i) => { if (ck && onTrack(g, e)) return; const l = e.c.filter(c => isl[c] >= 0).length; if (l === 1 && !e.c.some(c => isl[c] === -2)) r.push(i); }); return r; }
 function placePorts(g, isl, rnd, ck) {
   const coast = coastEdges(g, isl, ck), pos = e => [(g.V[g.E[e].a].x + g.V[g.E[e].b].x) / 2, (g.V[g.E[e].a].y + g.V[g.E[e].b].y) / 2 * .577];
-  const pick = [], used = new Set(), types = rnd.shuffle(SUPPLY.ports.slice());
-  while (pick.length < types.length) {
+  const pick = [], used = new Set(), max = SUPPLY.ports.length;
+  while (pick.length < max) {
     let best = -1, bd = -1;
     for (const e of coast) {
       const a = g.E[e].a, b = g.E[e].b; if (used.has(a) || used.has(b)) continue;
@@ -180,6 +235,8 @@ function placePorts(g, isl, rnd, ck) {
     if (best < 0) break;
     pick.push(best); used.add(g.E[best].a); used.add(g.E[best].b);
   }
+  // a short coast holds fewer ports: keep one of each kind, then as many 3:1 as fit, and the second wool port last
+  const types = rnd.shuffle([0, 1, 2, 3, 4, 5, 5, 5, 5, 5, 2].slice(0, pick.length));
   return pick.map((e, i) => ({ e, t: types[i] }));
 }
 const RES_W = [1, 1.05, .9, 1.1, 1.05, 1.25], RES_W_CK = [.9, 1.05, 1.05, 1.05, 1.2, 1.1];
@@ -194,13 +251,13 @@ function spotValues(g, b, ck) { // how good each intersection is as an opening s
   }
   return out;
 }
-function draftSpread(g, val, n) { // two picks each in snake order; spread of the totals
-  const o = []; for (let v = 0; v < val.length; v++) if (val[v] > 0) o.push(v); o.sort((a, b) => val[b] - val[a]);
+function draftSpread(g, val, n, start) { // two picks each in snake order; spread of the totals
+  const o = []; for (let v = 0; v < val.length; v++) if (val[v] > 0 && (!start || start[v])) o.push(v); o.sort((a, b) => val[b] - val[a]);
   const bad = new Uint8Array(val.length), tot = new Float64Array(n); let k = 0;
   for (const v of o) { if (bad[v]) continue; const s = k < n ? k : 2 * n - 1 - k; tot[s] += val[v]; bad[v] = 1; for (const w of g.V[v].n) bad[w] = 1; if (++k === 2 * n) break; }
   let hi = -1e9, lo = 1e9; for (const t of tot) { if (t > hi) hi = t; if (t < lo) lo = t; } return hi - lo;
 }
-function boardScore(g, b, opt) { // lower is better; only used to propose candidates, games decide
+function boardScore(g, b, opt, start) { // lower is better; only used to propose candidates, games decide
   let s = 0; const C = g.C, pr = [0, 0, 0, 0, 0, 0], cx = [0, 0, 0, 0, 0], cy = [0, 0, 0, 0, 0], cn = [0, 0, 0, 0, 0], ip = [], ic = [];
   for (let i = 0; i < C.length; i++) {
     const t = b.terr[i], n = b.num[i]; if (t === SEA) continue;
@@ -209,7 +266,7 @@ function boardScore(g, b, opt) { // lower is better; only used to propose candid
       const m = b.num[j];
       if ((n === 6 || n === 8) && (m === 6 || m === 8)) s += 40;
       if (n && n === m) s += 6;
-      if ((n === 2 || n === 12) && (m === 2 || m === 12)) s += 3;
+      if ((n === 2 || n === 12) && (m === 2 || m === 12)) s += 40;
       if (b.terr[j] === t) s += t >= 5 ? 4 : 1.5;
     }
   }
@@ -218,36 +275,48 @@ function boardScore(g, b, opt) { // lower is better; only used to propose candid
   let P = 0, K = 0; ip.forEach((v, k) => { P += v; K += ic[k]; }); ip.forEach((v, k) => { s += 6 * Math.abs(v / ic[k] - P / K); });
   for (const v of g.V) { let q = 0; for (const c of v.c) q += PIPS[b.num[c]]; if (q > 12) s += 4 * (q - 12); if (v.c.length === 3 && b.terr[v.c[0]] < 5 && b.terr[v.c[0]] === b.terr[v.c[1]] && b.terr[v.c[1]] === b.terr[v.c[2]]) s += 6; }
   for (const p of b.ports) if (p.t < 5) for (const c of g.E[p.e].c) if (b.terr[c] === p.t && PIPS[b.num[c]] >= 4) s += 2;
-  return s + 3 * draftSpread(g, spotValues(g, b, opt.ck), opt.players);
+  return s + 3 * draftSpread(g, spotValues(g, b, opt.ck), opt.players, start);
 }
-function generate(opt, seed, iters) {
-  const g = geometry(opt.size), rnd = RNG(seed), K = opt.islands || 2 + rnd.int(2), isl = landMask(g, K, rnd);
-  if (!isl) throw Error('Could not fit ' + K + ' islands on this board size. Choose fewer islands.');
+function generate(opt, seed, iters) { // never hands back a board that breaks a setup rule: redraw until one is clean
+  const rnd = RNG(seed); for (let k = 0; k < 20; k++) { const b = draw(opt, seed, iters, rnd); if (!check(b).length) return b; }
+  throw Error('Could not make a legal board with these choices. Try again.');
+}
+function draw(opt, seed, iters, rnd) {
+  const g = geometry(opt.size), mode = modeKey(opt), K = mode === 'one' ? 1 : opt.islands > 1 ? opt.islands : 2 + rnd.int(2);
+  const plan = MODES[mode].home ? scenarioMask(g, opt, rnd) : { isl: landMask(g, K, rnd), wall: [] };
+  if (!plan || !plan.isl) throw Error('Could not fit this scenario on this board. Try the 70-hex board or fewer islands.');
+  const isl = plan.isl, wall = new Set(plan.wall);
+  // which terrain may go where: the desert wall stays put, and treasure and ring boards keep gold off the main island and desert on it
+  const gold2 = mode === 'treasure' || mode === 'ring', allowed = (c, t) => wall.size ? wall.has(c) === (t === DESERT) : !gold2 || (t === GOLD ? isl[c] > 0 : t === DESERT ? isl[c] === 0 : true);
   const land = []; isl.forEach((k, i) => k >= 0 && land.push(i));
-  const mix = terrainMix(land.length), tiles = []; mix.forEach((n, t) => { for (let i = 0; i < n; i++) tiles.push(t); }); rnd.shuffle(tiles);
-  const b = { size: opt.size, seed, islands: K, isl, terr: isl.map(() => SEA), num: isl.map(() => 0), ports: placePorts(g, isl, rnd, opt.ck && String(opt.size) !== '70') };
+  const mix = terrainMix(land.length, mode), tiles = [], spot = rnd.shuffle(land.slice()), got = {};
+  for (const t of [DESERT, GOLD, 0, 1, 2, 3, 4]) for (let i = 0; i < mix[t]; i++) { const k = spot.findIndex(c => allowed(c, t)); if (k < 0) throw Error('Could not place all the terrain. Try again.'); got[spot.splice(k, 1)[0]] = t; }
+  land.forEach(c => tiles.push(got[c]));
+  const b = { size: opt.size, seed, mode, islands: Math.max(...isl) + 1, isl, terr: isl.map(() => SEA), num: isl.map(() => 0), ports: placePorts(g, MODES[mode].home ? isl.map(k => k > 0 ? -2 : k) : isl, rnd, opt.ck && String(opt.size) !== '70') };
   const discs = rnd.shuffle(discMix(land.length - mix[DESERT], rnd)); let d = 0;
   land.forEach((c, i) => { b.terr[c] = tiles[i]; if (tiles[i] !== DESERT) b.num[c] = discs[d++]; });
-  let cur = boardScore(g, b, opt); iters = iters === undefined ? 5000 : iters;
+  const start = startSpots(g, b, opt); let cur = boardScore(g, b, opt, start); iters = iters === undefined ? 5000 : iters;
   for (let i = 0; i < iters; i++) { // simulated annealing by swapping terrain, discs or port types
     const T = 4 * (1 - i / iters) + .02, r = rnd(); let undo;
     if (r < .08) { const p = b.ports[rnd.int(b.ports.length)], q = b.ports[rnd.int(b.ports.length)], sw = () => { const t = p.t; p.t = q.t; q.t = t; }; sw(); undo = sw; }
     else {
-      const x = land[rnd.int(land.length)], y = land[rnd.int(land.length)]; if (x === y) continue;
+      const x = land[rnd.int(land.length)], y = land[rnd.int(land.length)]; if (x === y || !allowed(x, b.terr[y]) || !allowed(y, b.terr[x])) continue;
       const both = r < .5 || b.terr[x] === DESERT || b.terr[y] === DESERT, a = both ? b.terr : b.num;
       const sw = () => { let t = a[x]; a[x] = a[y]; a[y] = t; if (both) { if ((b.terr[x] === DESERT) !== (b.num[x] === 0) || (b.terr[y] === DESERT) !== (b.num[y] === 0)) { t = b.num[x]; b.num[x] = b.num[y]; b.num[y] = t; } } };
       sw(); undo = sw;
     }
-    const s = boardScore(g, b, opt); if (s <= cur || rnd() < Math.exp((cur - s) / T)) cur = s; else undo();
+    const s = boardScore(g, b, opt, start); if (s <= cur || rnd() < Math.exp((cur - s) / T)) cur = s; else undo();
   }
   b.score = cur; return b;
 }
-function check(b) { // list of broken setup rules; empty = legal
+function check(b, older) { // list of broken setup rules; empty = legal. older: a saved board from before the 2 and 12 rule
   const g = geometry(b.size), bad = [], cnt = new Array(8).fill(0), d = {};
   b.terr.forEach((t, i) => { cnt[t]++; const n = b.num[i]; if (n) d[n] = (d[n] || 0) + 1; if ((t < 6) !== (n > 0)) bad.push('disc/terrain mismatch at ' + i);
     if (n === 6 || n === 8) { if (t === GOLD) bad.push('red disc on gold'); for (const j of g.C[i].n) if (j > i && (b.num[j] === 6 || b.num[j] === 8)) bad.push('red discs touch'); }
-    if (t !== SEA) for (const j of g.C[i].n) if (b.terr[j] !== SEA && b.isl[i] !== b.isl[j]) bad.push('islands touch'); });
+    if (!older && (n === 2 || n === 12)) for (const j of g.C[i].n) if (j > i && (b.num[j] === 2 || b.num[j] === 12)) bad.push('2s and 12s touch');
+    if (t !== SEA) for (const j of g.C[i].n) if (b.terr[j] !== SEA && b.isl[i] !== b.isl[j] && !(b.mode === 'desert' && (t === DESERT || b.terr[j] === DESERT))) bad.push('islands touch'); });
   cnt.forEach((n, t) => n > SUPPLY.terrain[t] && bad.push('too many ' + TERRAIN[t])); for (const n in d) if (d[n] > SUPPLY.discs[n]) bad.push('too many ' + n + 's');
+  if (b.mode === 'treasure' || b.mode === 'ring') b.terr.forEach((t, i) => { if (t === GOLD && b.isl[i] === 0) bad.push('gold on the main island'); });
   const seen = new Set(); for (const p of b.ports) for (const v of [g.E[p.e].a, g.E[p.e].b]) { if (seen.has(v)) bad.push('ports touch'); seen.add(v); }
   return bad;
 }
@@ -256,25 +325,26 @@ function check(b) { // list of broken setup rules; empty = legal
 const COST = { road: [1, 1, 0, 0, 0, 0, 0, 0], ship: [0, 1, 1, 0, 0, 0, 0, 0], settle: [1, 1, 1, 1, 0, 0, 0, 0], city: [0, 0, 0, 2, 3, 0, 0, 0], dev: [0, 0, 1, 1, 1, 0, 0, 0], knight: [0, 0, 1, 0, 1, 0, 0, 0], active: [0, 0, 0, 1, 0, 0, 0, 0], wall: [2, 0, 0, 0, 0, 0, 0, 0] };
 const COMM = { 1: 5, 2: 6, 4: 7 }; // terrain -> commodity from a city
 const add = (a, b, k) => { const o = new Array(8); for (let i = 0; i < 8; i++) o[i] = a[i] + b[i] * k; return o; };
-const TARGET = opt => opt.target || ((opt.islands === 1 ? 10 : 12) + (opt.ck ? (opt.islands === 1 ? 3 : 2) : 0));
+const TARGET = opt => opt.target || modeOf(opt).win + (opt.ck ? (modeKey(opt) === 'one' ? 3 : 2) : 0);
 
-function prepare(b, ck) { // everything about a board that does not change between games
+function prepare(b, ck, opt) { // everything about a board that does not change between games
   const g = geometry(b.size), nV = g.V.length, nE = g.E.length;
   const land = c => b.terr[c] !== SEA, P = { g, b, nV, nE };
   P.build = g.V.map(v => v.c.some(land));
   P.road = g.E.map(e => e.c.some(land)); P.ship = g.E.map(e => e.c.length < 2 || e.c.some(c => !land(c)));
   P.port = new Int8Array(nV).fill(-1); for (const p of b.ports) { P.port[g.E[p.e].a] = p.t; P.port[g.E[p.e].b] = p.t; }
   P.byNum = Array.from({ length: 13 }, () => []); b.num.forEach((n, c) => n && P.byNum[n].push(c));
-  P.isl = g.V.map(v => { for (const c of v.c) if (land(c)) return b.isl[c]; return -1; });
+  P.isl = g.V.map(v => Math.max(...v.c.map(c => land(c) ? b.isl[c] : -1))); // beside the desert wall, land beyond it counts as the new region
+  const start = startSpots(g, b, opt);
   P.val = spotValues(g, b, ck);
   const near = g.V.map((v, i) => { let m = 0; for (const a of v.n) for (const c of g.V[a].n) if (c !== i && P.build[c]) m += Math.max(0, P.val[c]); return m; });
-  P.open = P.val.map((x, i) => x < 0 ? -1 : x + .05 * near[i]);
+  P.open = P.val.map((x, i) => x < 0 || !start[i] ? -1 : x + .05 * near[i]);
   P.deserts = b.terr.map((t, i) => t === DESERT ? i : -1).filter(i => i >= 0);
   return P;
 }
 
 function play(P, opt, seed, debug) {
-  const { g, b, nV, nE } = P, V = g.V, E = g.E, C = g.C, n = opt.players, ck = !!opt.ck, goalVP = TARGET(opt), rnd = RNG(seed);
+  const { g, b, nV, nE } = P, V = g.V, E = g.E, C = g.C, n = opt.players, ck = !!opt.ck, goalVP = TARGET(opt), bonus = modeOf(opt).bonus, rnd = RNG(seed);
   const vOwn = new Int8Array(nV).fill(-1), vCity = new Uint8Array(nV), eOwn = new Int8Array(nE).fill(-1), eShip = new Uint8Array(nE);
   const big = n > 4, cap = [0, 1, 2, 3, 4].map(() => big ? 24 : 19).concat([0, 0, 0].map(() => ck ? (big ? 18 : 12) : 0)), bank = cap.slice();
   let robber = ck ? -1 : (P.deserts.length ? P.deserts[rnd.int(P.deserts.length)] : -1), robberOn = !ck, ver = 1, army = -1, route = -1, routeLen = 4, merchant = -1, merchantT = -1, turns = 0, winner = -1;
@@ -308,7 +378,7 @@ function play(P, opt, seed, debug) {
   function ratios(p) { const q = [4, 4, 4, 4, 4, 4, 4, 4]; const at = v => { const t = P.port[v]; if (t === 5) { for (let i = 0; i < 8; i++) if (q[i] > 3) q[i] = 3; } else if (t >= 0) q[t] = 2; }; p.set.forEach(at); p.city.forEach(at); if (p.tr[1] >= 3) q[5] = q[6] = q[7] = 2; if (merchant === p.i && merchantT >= 0 && merchantT < 5) q[merchantT] = 2; if (p.fleet >= 0) q[p.fleet] = 2; p.ratio = q; }
 
   /* longest route: roads and ships join only at one of your own buildings; rival buildings break it */
-  const mark = new Uint8Array(nE);
+  let landed = 0; const reach = bonus > 1 ? 5 : 4, mark = new Uint8Array(nE);
   function longest(p) {
     const dfs = (v, kind, len) => { let best = len; const o = vOwn[v]; if (o >= 0 && o !== p.i && len) return best; for (const e of V[v].e) { if (eOwn[e] !== p.i || mark[e]) continue; if (kind >= 0 && kind !== eShip[e] && o !== p.i) continue; mark[e] = 1; const r = dfs(E[e].a === v ? E[e].b : E[e].a, eShip[e], len + 1); mark[e] = 0; if (r > best) best = r; } return best; };
     let m = 0; for (let v = 0; v < nV; v++) { let d = 0; for (const e of V[v].e) if (eOwn[e] === p.i) d++; if (d) { const r = dfs(v, -1, 0); if (r > m) m = r; } } return m;
@@ -322,7 +392,7 @@ function play(P, opt, seed, debug) {
   function addEdge(p, e, ship) { eOwn[e] = p.i; eShip[e] = ship ? 1 : 0; ship ? p.ships++ : p.roads++; ver++; p.len = longest(p); checkRoute(); }
   function addSettle(p, v, setup) {
     vOwn[v] = p.i; p.set.push(v); produceRate(p, v, 1); ratios(p); ver++; const k = P.isl[v];
-    if (setup) p.homes |= 1 << k; else if (opt.islands !== 1 && !(p.homes >> k & 1)) { p.homes |= 1 << k; p.vpx++; }
+    if (setup) p.homes |= 1 << k; else if (bonus && !(p.homes >> k & 1)) { p.homes |= 1 << k; p.vpx += bonus; landed++; }
     if (!setup) { for (const q of pl) if (V[v].e.some(e => eOwn[e] === q.i)) q.len = longest(q); checkRoute(); }
   }
   function addCity(p, v) { p.set.splice(p.set.indexOf(v), 1); p.city.push(v); vCity[v] = 1; cityRate(p, v, 1); }
@@ -340,10 +410,10 @@ function play(P, opt, seed, debug) {
       if (freeSpot(v)) {
         let val = 0; for (const c of V[v].c) { const t = b.terr[c]; if (t < 6) val += PIPS[b.num[c]] * p.taste.res[t] * (t < 5 && p.rate[t] < .03 ? 1.4 : 1); }
         if (P.port[v] >= 0) val += 1.5;
-        const isNew = opt.islands !== 1 && !(p.homes >> P.isl[v] & 1), value = 10 + (isNew ? 10 : 0) + 1.3 * val * g0, sc = value / (2.2 + 1.1 * d);
-        if (sc > bs) { bs = sc; best = { v, d, s, value }; }
+        const isNew = bonus > 0 && !(p.homes >> P.isl[v] & 1), value = 10 + (isNew ? 10 * bonus : 0) + 1.3 * val * g0, sc = value / (2.2 + 1.1 * d);
+        if (sc > bs) { bs = sc; best = { v, d, s, value, pts: isNew ? 1 + bonus : 1 }; }
       }
-      if (d >= 4 || (vOwn[v] >= 0 && vOwn[v] !== p.i)) continue;
+      if (d >= reach || (vOwn[v] >= 0 && vOwn[v] !== p.i)) continue;
       for (const e of V[v].e) if (eOwn[e] < 0 && (k ? P.ship[e] : P.road[e])) push(E[e].a === v ? E[e].b : E[e].a, k, d + 1, e);
     }
     if (best && best.d) { // walk back to the first edge of the path
@@ -387,7 +457,7 @@ function play(P, opt, seed, debug) {
     const G = [], site = findSite(p), left = goalVP - vp(p), g0 = Math.max(.25, left / goalVP);
     const go = (value, cost, step, act, pts) => { if (pts >= left) value += 60; G.push({ s: value / (wait(p, cost) + 2), step, cost, act }); };
     if (site && p.set.length < 5) {
-      const value = site.value * p.taste.settle, pts = site.value >= 20 ? 2 : 1;
+      const value = site.value * p.taste.settle, pts = site.pts;
       if (!site.d) go(value, COST.settle, COST.settle, () => addSettle(p, site.v), pts);
       else if (p.roads + site.nr <= 15 && p.ships + site.ns <= 15) { const st = site.ship ? COST.ship : COST.road; go(value, add(add(COST.settle, COST.road, site.nr), COST.ship, site.ns), st, () => addEdge(p, site.e, site.ship), 0); }
     }
@@ -520,20 +590,26 @@ function play(P, opt, seed, debug) {
     if (debug) debug({ pl, bank, cap, vOwn, vCity, eOwn, eShip, E, V, P, vp, longest, route, n, hand });
   }
   const fin = pl.map(vp), sorted = fin.slice().sort((a, c) => c - a);
-  return { winner, turns, vps: fin, margin: sorted[0] - sorted[1], gap: gapOf(fin, winner), starts: pl.map(p => p.starts) };
+  return { winner, turns, vps: fin, margin: sorted[0] - sorted[1], gap: gapOf(fin, winner), starts: pl.map(p => p.starts), landed };
 }
 
+/* order for the search: the unfairness score, plus a heavy penalty for each point over a limit (after allowing for luck),
+   so a board cannot buy off an unfair seat with close games */
+function rank(s, opt) {
+  if (s.games <= s.draws) return 1e9; const v = verdict(s, opt), over = x => Math.max(0, x);
+  return v.score + 8 * (over(100 * (v.worst - v.tol - v.e / 2)) + over(v.spot - v.spotLimit) + over(100 * (v.gap - v.gapLimit)));
+}
 // how far the winner finished ahead of everyone else's average, as a share of the winner's points (0 = dead level)
 function gapOf(vps, w) { if (w < 0) return 0; let o = 0; vps.forEach((v, i) => { if (i !== w) o += v; }); return 1 - o / (vps.length - 1) / vps[w]; }
 
 /* ---------- statistics ---------- */
-function emptyStats(n) { return { n, games: 0, draws: 0, wins: new Array(n).fill(0), vp: new Array(n).fill(0), turns: 0, margin: 0, close: 0, gap: 0, spotN: {}, spotW: {} }; }
+function emptyStats(n) { return { n, games: 0, draws: 0, wins: new Array(n).fill(0), vp: new Array(n).fill(0), turns: 0, margin: 0, close: 0, landed: 0, gap: 0, spotN: {}, spotW: {} }; }
 function simulate(board, opt, games, seed0) {
-  const P = prepare(board, opt.ck), s = emptyStats(opt.players);
-  for (let i = 0; i < games; i++) { const r = play(P, opt, Math.imul(seed0 + i, 2654435761) ^ board.seed); s.games++; s.turns += r.turns; s.margin += r.margin; if (r.margin <= 2) s.close++; if (r.winner < 0) { s.draws++; continue; } s.wins[r.winner]++; r.vps.forEach((v, k) => s.vp[k] += v); s.gap += r.gap; r.starts.forEach((a, k) => a.forEach(v => { s.spotN[v] = (s.spotN[v] || 0) + 1; if (k === r.winner) s.spotW[v] = (s.spotW[v] || 0) + 1; })); }
+  const P = prepare(board, opt.ck, opt), s = emptyStats(opt.players);
+  for (let i = 0; i < games; i++) { const r = play(P, opt, Math.imul(seed0 + i, 2654435761) ^ board.seed); s.games++; s.turns += r.turns; s.margin += r.margin; if (r.margin <= 2) s.close++; if (r.winner < 0) { s.draws++; continue; } s.wins[r.winner]++; r.vps.forEach((v, k) => s.vp[k] += v); s.gap += r.gap; s.landed += r.landed; r.starts.forEach((a, k) => a.forEach(v => { s.spotN[v] = (s.spotN[v] || 0) + 1; if (k === r.winner) s.spotW[v] = (s.spotW[v] || 0) + 1; })); }
   return s;
 }
-function merge(a, b) { for (const k of ['games', 'draws', 'turns', 'margin', 'close', 'gap']) a[k] += b[k]; b.wins.forEach((v, i) => { a.wins[i] += v; a.vp[i] += b.vp[i]; }); for (const o of ['spotN', 'spotW']) for (const v in b[o]) a[o][v] = (a[o][v] || 0) + b[o][v]; return a; }
+function merge(a, b) { for (const k of ['games', 'draws', 'turns', 'margin', 'close', 'gap', 'landed']) a[k] += b[k]; b.wins.forEach((v, i) => { a.wins[i] += v; a.vp[i] += b.vp[i]; }); for (const o of ['spotN', 'spotW']) for (const v in b[o]) a[o][v] = (a[o][v] || 0) + b[o][v]; return a; }
 function bias(s) { // spread of true seat win rates, with sampling noise subtracted (can dip just below zero)
   const N = s.games - s.draws, f = 1 / s.n; if (!N) return 1; let v = 0; for (const w of s.wins) v += (w / N - f) * (w / N - f); return v / s.n - f * (1 - f) / N;
 }
@@ -546,15 +622,17 @@ const pts = v => 100 * Math.sqrt(Math.max(0, v));
    Seats count double: players can choose where to start, but not which seat they get. */
 function unfairness(s) { const g = s.games - s.draws; return g ? 2 * pts(bias(s)) + pts(spotBias(s)) + 100 * s.gap / g : 1e9; }
 // Limits for the last two come from 56 test boards: typical boards score about 5 points and 34%, the worst about 8 and 37%.
-const SPOT_LIMIT = 6, GAP_LIMIT = .36;
-function verdict(s) {
+// Scenarios with 2-point bonuses naturally end further apart (test boards averaged up to 41%), so they get a looser lead limit.
+const SPOT_LIMIT = 6, GAP_LIMIT = .36, GAP_LIMIT_BONUS = .39;
+function verdict(s, opt) {
+  const gapLimit = opt && modeOf(opt).bonus > 1 ? GAP_LIMIT_BONUS : GAP_LIMIT;
   const N = s.games - s.draws, f = 1 / s.n, z = { 3: 2.39, 4: 2.5, 5: 2.58, 6: 2.64 }[s.n] || 2.64; // 95% for all seats together
   const seats = s.wins.map(w => { const p = w / N, e = z * Math.sqrt(f * (1 - f) / N); return { p, e, off: p - f }; });
   const worst = seats.reduce((a, x) => Math.max(a, Math.abs(x.off)), 0), e = seats[0].e, tol = .025;
   const spot = pts(spotBias(s)), gap = s.gap / N;
-  return { spot, gap, spotOk: spot <= SPOT_LIMIT, gapOk: gap <= GAP_LIMIT, spotLimit: SPOT_LIMIT, gapLimit: GAP_LIMIT, score: unfairness(s), fair: f, seats, worst, e, level: worst + e <= tol ? 'fair' : worst - e > tol ? 'unfair' : worst <= tol ? 'likely' : 'unclear', tol };
+  return { spot, gap, spotOk: spot <= SPOT_LIMIT, gapOk: gap <= gapLimit, spotLimit: SPOT_LIMIT, gapLimit, score: unfairness(s), fair: f, seats, worst, e, level: worst + e <= tol ? 'fair' : worst - e > tol ? 'unfair' : worst <= tol ? 'likely' : 'unclear', tol };
 }
-return { TERRAIN, PIPS, SUPPLY, SIZES, frame, onTrack, RNG, geometry, generate, check, boardScore, spotValues, draftSpread, prepare, play, simulate, emptyStats, merge, bias, spotBias, unfairness, gapOf, verdict, TARGET, COST };
+return { scenarioMask, MODES, modeKey, startSpots, TERRAIN, PIPS, SUPPLY, SIZES, frame, onTrack, RNG, geometry, generate, check, boardScore, spotValues, draftSpread, prepare, play, simulate, emptyStats, merge, bias, spotBias, unfairness, rank, gapOf, verdict, TARGET, COST };
 })();
 if (typeof module !== 'undefined') module.exports = Catan;
 </script>
@@ -581,7 +659,15 @@ function start() { stop(); const id = ++run; for (let i = 0; i < +$('cores').val
 function stop() { run++; pool.forEach(w => w.terminate()); pool = []; }
 const simJobs = (b, opt, games, s0) => { const a = []; for (let g = 0; g < games; g += 50) a.push({ t: 'sim', b, opt, games: Math.min(50, games - g), s0: s0 + g }); return a; };
 
-function options() { return { players: +$('players').value, islands: +$('islands').value, size: $('size').value, ck: $('ck').checked }; }
+const ABOUT = {
+  main: 'Everyone starts on the main island. Sail to the small islands for bonus points.',
+  treasure: 'Everyone starts on the main island, but all the gold is out on the small islands.',
+  desert: 'Everyone starts on the main island. Cross the desert wall or sail to reach new land.',
+  ring: 'Everyone starts on the ring. Sail across the lagoon to the gold island in the middle.',
+  islands: 'Islands of similar size. Start on any of them, then settle the others for bonus points.',
+  one: 'The classic game on one huge island. You can start anywhere.'
+};
+function options() { const mode = $('mode').value; return { players: +$('players').value, mode, islands: mode === 'islands' ? +$('islands').value : 0, size: $('size').value, ck: $('ck').checked }; }
 const seed = () => (Math.random() * 2147483647) | 0;
 function busy(on) { $('go').textContent = on ? 'Stop' : 'Find a fair board'; $('prog').hidden = !on; for (const k of ['one', 'test', 'open', 'save']) $(k).disabled = on; }
 function progress(total) { let n = 0; const t0 = performance.now(); return g => { n += g; $('fill').style.width = 100 * n / total + '%'; const s = (performance.now() - t0) / 1000; $('eta').textContent = s > 3 ? `About ${left((total - n) * s / n)} left` : 'Starting…'; }; }
@@ -596,7 +682,7 @@ async function find() {
     const tick = progress(rounds.reduce((a, q) => a + q[0] * q[1], gEnd)); let list = boards.map(b => ({ b, s: Catan.emptyStats(opt.players) }));
     const round = async (games, s0) => {
       const owner = [], jobs = []; list.forEach((c, i) => simJobs(c.b, opt, games, s0).forEach(j => { jobs.push(j); owner.push(i); }));
-      await runJobs(jobs, id, (r, k) => { Catan.merge(list[owner[k]].s, r); tick(r.games); }); list.sort((a, c) => Catan.unfairness(a.s) - Catan.unfairness(c.s));
+      await runJobs(jobs, id, (r, k) => { Catan.merge(list[owner[k]].s, r); tick(r.games); }); list.sort((a, c) => Catan.rank(a.s, opt) - Catan.rank(c.s, opt));
     };
     for (let k = 0; k < rounds.length; k++) {
       const [n, games] = rounds[k]; list = list.slice(0, n); if (k) show(list[0].b, opt, null);
@@ -618,7 +704,7 @@ function show(b, opt, s, done) {
   cur = { b, opt, s }; $('board').innerHTML = boardSVG(b, s, opt.ck); pieces(b, opt); seats(s);
   if (!done) return;
   if (!s) { $('title').textContent = 'Example board, not tested yet'; $('msg').textContent = 'Press “Find a fair board” to have bots test a batch and pick the fairest.'; return; }
-  const v = Catan.verdict(s), i = v.seats.reduce((a, x, k) => Math.abs(x.off) > Math.abs(v.seats[a].off) ? k : a, 0), x = v.seats[i], w = `Player ${i + 1} is the furthest from even, winning ${(100 * x.p).toFixed(1)}% against an even share of ${(100 * v.fair).toFixed(1)}%.`;
+  const v = Catan.verdict(s, cur.opt), i = v.seats.reduce((a, x, k) => Math.abs(x.off) > Math.abs(v.seats[a].off) ? k : a, 0), x = v.seats[i], w = `Player ${i + 1} is the furthest from even, winning ${(100 * x.p).toFixed(1)}% against an even share of ${(100 * v.fair).toFixed(1)}%.`;
   const over = [v.spotOk ? '' : 'where you start matters too much', v.gapOk ? '' : 'winners finish too far ahead'].filter(Boolean).join(', and ');
   if (over && v.level !== 'unfair') { $('title').textContent = `Not fair enough: ${over}`; $('msg').textContent = w + ' Search again for a better one.'; return; }
   $('title').textContent = { fair: 'Fair: even seats, even starts and close games', likely: 'Probably fair, but it needs more games to be sure', unclear: 'Too close to call on seats', unfair: 'Not fair: one seat has a real edge' }[v.level];
@@ -635,11 +721,12 @@ function boardSVG(b, s, ck) {
     T.forEach((q, i) => { const end = i === 0 || i === T.length - 1; o += `<circle cx="${q[0]}" cy="${q[1]}" r="${end ? 4.2 : 2.6}" fill="${end ? '#f0c9a8' : '#fffdf8'}"/>`; });
     o += `<text x="${T[0][0]}" y="${T[0][1] + 2}" text-anchor="middle" font-size="5.4" font-weight="700" fill="#1f2b2d">S</text><text x="${T[7][0]}" y="${T[7][1] + 2}" text-anchor="middle" font-size="5.4" font-weight="700" fill="#1f2b2d">E</text><text x="${X(f.track[3][0]) + 2}" y="${Y(20.95)}" text-anchor="middle" font-size="6.4" font-weight="700" fill="#fff">Barbarians</text>`;
   });
-  const hex = c => c.v.map(v => X(g.V[v].x).toFixed(1) + ',' + Y(g.V[v].y).toFixed(1)).join(' ');
+  const home = Catan.MODES[Catan.modeKey(b)].home, hex = c => c.v.map(v => X(g.V[v].x).toFixed(1) + ',' + Y(g.V[v].y).toFixed(1)).join(' ');
   g.C.forEach((c, i) => { const t = b.terr[i]; o += `<polygon points="${hex(c)}" fill="${t === 7 ? 'var(--sea)' : COLORS[t]}" stroke="var(--panel)" stroke-width="${t === 7 ? .6 : 1.6}"/>`; });
   g.C.forEach((c, i) => { const t = b.terr[i], n = b.num[i]; if (t === 7) return; const x = X(c.x), y = Y(c.y), dark = t === 1 ? '#fff' : '#1f2b2d';
     o += `<text x="${x}" y="${y - 9.5}" text-anchor="middle" font-size="6" font-weight="600" fill="${dark}">${Catan.TERRAIN[t]}</text>`;
     if (n) { const red = n === 6 || n === 8, f = red ? '#a8260f' : '#1f2b2d', p = Catan.PIPS[n]; o += `<circle cx="${x}" cy="${y + 3}" r="9" fill="#fbf4e0" stroke="rgba(31,43,45,.35)" stroke-width=".6"/><text x="${x}" y="${y + 5.2}" text-anchor="middle" font-size="9.5" font-weight="700" fill="${f}">${n}</text>`; for (let k = 0; k < p; k++) o += `<circle cx="${x + (k - (p - 1) / 2) * 2.2}" cy="${y + 8.3}" r=".75" fill="${f}"/>`; } });
+  if (home) { let d = ''; g.E.forEach(e => { const k = e.c.map(c => b.isl[c]), m = Math.max(...k); if (m > 0 && (k.length === 1 || k[0] !== k[1])) d += `M${X(g.V[e.a].x).toFixed(1)} ${Y(g.V[e.a].y).toFixed(1)}L${X(g.V[e.b].x).toFixed(1)} ${Y(g.V[e.b].y).toFixed(1)}`; }); o += `<path d="${d}" fill="none" stroke="#12284f" stroke-width="3" stroke-linecap="round"/>`; } // no starting here
   b.ports.forEach(p => { const e = g.E[p.e], a = g.V[e.a], d = g.V[e.b], l = g.C[e.c.find(c => b.terr[c] !== 7)], mx = (X(a.x) + X(d.x)) / 2, my = (Y(a.y) + Y(d.y)) / 2, dx = mx - X(l.x), dy = my - Y(l.y), q = .62, px = mx + dx * q, py = my + dy * q;
     o += `<path d="M${X(a.x)} ${Y(a.y)}L${px} ${py}L${X(d.x)} ${Y(d.y)}" fill="none" stroke="#1f2b2d" stroke-width="1.6" stroke-linecap="round"/><rect x="${px - 10.5}" y="${py - 7}" width="21" height="14" rx="3" fill="#fffdf8" stroke="#1f2b2d" stroke-width=".8"/>`;
     o += p.t === 5 ? `<text x="${px}" y="${py + 2.6}" text-anchor="middle" font-size="7.5" font-weight="700" fill="#1f2b2d">3:1</text>` : `<text x="${px}" y="${py - .6}" text-anchor="middle" font-size="5.6" font-weight="700" fill="#1f2b2d">2:1</text><text x="${px}" y="${py + 5}" text-anchor="middle" font-size="5.6" font-weight="600" fill="#1f2b2d">${PORT[p.t]}</text>`; });
@@ -657,7 +744,7 @@ function boardSVG(b, s, ck) {
 }
 function seats(s) {
   checks(s); const el = $('seats'); if (!s || s.games - s.draws < 1) { el.innerHTML = ''; $('snote').textContent = 'No bot games on this board yet. Seats are in turn order: player 1 places first and plays first.'; return; }
-  const v = Catan.verdict(s), W = 420, L = 72, R = 64, max = Math.min(1, Math.max(v.fair * 2, ...v.seats.map(x => x.p + x.e))), x = p => L + Math.max(0, Math.min(1, p / max)) * (W - L - R), hgt = s.n * 32 + 24;
+  const v = Catan.verdict(s, cur.opt), W = 420, L = 72, R = 64, max = Math.min(1, Math.max(v.fair * 2, ...v.seats.map(x => x.p + x.e))), x = p => L + Math.max(0, Math.min(1, p / max)) * (W - L - R), hgt = s.n * 32 + 24;
   let o = `<rect x="${x(v.fair - v.tol)}" y="0" width="${x(v.fair + v.tol) - x(v.fair - v.tol)}" height="${s.n * 32}" fill="var(--band)"/><path d="M${x(v.fair)} 0V${s.n * 32}" stroke="var(--soft)" stroke-dasharray="3 3"/><text x="${x(v.fair)}" y="${hgt - 6}" text-anchor="middle">even share</text>`;
   v.seats.forEach((q, i) => { const y = i * 32 + 16, off = Math.abs(q.off) > v.tol, c = off ? 'var(--accent)' : 'var(--main)'; o += `<text x="0" y="${y + 5}">Player ${i + 1}</text><path d="M${x(q.p - q.e)} ${y}H${x(q.p + q.e)}" stroke="${c}" stroke-width="2"/><circle cx="${x(q.p)}" cy="${y}" r="6" fill="${c}"/><text x="${W}" y="${y + 5}" text-anchor="end">${(100 * q.p).toFixed(1)}%</text>`; });
   el.innerHTML = `<svg viewBox="0 0 ${W} ${hgt}" width="100%" role="img" aria-label="${v.seats.map((q, i) => `Player ${i + 1} ${(100 * q.p).toFixed(1)}%`).join(', ')}">${o}</svg>`;
@@ -665,25 +752,28 @@ function seats(s) {
 }
 function checks(s) {
   if (!s || s.games - s.draws < 1) { $('checks').innerHTML = ''; $('cnote').textContent = 'Results appear here once bots have played on this board.'; return; }
-  const v = Catan.verdict(s), T = Catan.TARGET(cur.opt), pc = x => (100 * x).toFixed(1), row = (n, r, l, ok) => `<tr><th scope="row">${n}</th><td>${r}</td><td>${l}</td><td>${ok ? '✓ Pass' : 'Over'}</td></tr>`;
-  $('checks').innerHTML = '<thead><tr><th>Check</th><th>Result</th><th>Limit</th><th></th></tr></thead><tbody>' + row('Seats', pc(v.worst) + ' points off', '2.5', v.worst <= v.tol) + row('Starting spots', v.spot.toFixed(1) + ' points off', v.spotLimit, v.spotOk) + row('Winner’s lead', pc(v.gap) + '%', 100 * v.gapLimit + '%', v.gapOk) + '</tbody>';
-  $('cnote').textContent = `Bots start in different places every game. When someone wins at ${T}, the others average about ${(T * (1 - v.gap)).toFixed(1)}. Unfairness score: ${v.score.toFixed(1)}, lower is fairer.`;
+  const v = Catan.verdict(s, cur.opt), T = Catan.TARGET(cur.opt), pc = x => (100 * x).toFixed(1), row = (n, r, l, ok) => `<tr><th scope="row">${n}</th><td>${r}</td><td>${l}</td><td>${ok ? '✓ Pass' : 'Over'}</td></tr>`;
+  $('checks').innerHTML = '<thead><tr><th>Check</th><th>Result</th><th>Limit</th><th></th></tr></thead><tbody>' + row('Seats', pc(v.worst) + ' points off', '2.5', v.worst <= v.tol) + row('Starting spots', v.spot.toFixed(1) + ' points off', v.spotLimit, v.spotOk) + row('Winner’s lead', pc(v.gap) + '%', Math.round(100 * v.gapLimit) + '%', v.gapOk) + '</tbody>';
+  const trips = Catan.MODES[Catan.modeKey(cur.opt)].bonus && s.landed !== undefined ? ` Together the players settled ${(s.landed / s.games).toFixed(1)} new areas per game.` : '';
+  $('cnote').textContent = `Bots start in different places every game.${trips} When someone wins at ${T}, the others average about ${(T * (1 - v.gap)).toFixed(1)}. Unfairness score: ${v.score.toFixed(1)}, lower is fairer.`;
 }
 function pieces(b, opt) {
   const c = new Array(8).fill(0), d = {}, p = {}; b.terr.forEach(t => c[t]++); b.num.forEach(n => { if (n) d[n] = (d[n] || 0) + 1; }); b.ports.forEach(q => p[q.t] = (p[q.t] || 0) + 1);
   $('pieces').innerHTML = '<tbody>' + Catan.TERRAIN.map((t, i) => c[i] ? `<tr><th scope="row">${t}</th><td>${c[i]}</td></tr>` : '').join('') + `<tr><th scope="row">Number discs</th><td>${Object.keys(d).map(n => `${d[n]}×${n}`).join(', ')}</td></tr><tr><th scope="row">Ports</th><td>${Object.keys(p).map(t => `${p[t]}×${PORT[t]}`).join(', ')}</td></tr></tbody>`;
   const fr = Catan.frame(b.size, opt.ck); if (fr) { const k = t => fr.filter(f => f.kind === t).length; $('pieces').tBodies[0].innerHTML += `<tr><th scope="row">Border: Base</th><td>${k('Base')} from the base game, plain sea side up</td></tr>` + (opt.ck ? '<tr><th scope="row">Border: Barbarians</th><td>1 from Cities &amp; Knights, Seafarers side up, in place of base piece 1–2</td></tr>' : '') + `<tr><th scope="row">Border: Side</th><td>2 from Seafarers, the ones with a hex attached</td></tr><tr><th scope="row">Border: Double</th><td>2 from Seafarers, 2 from Seafarers 5–6</td></tr><tr><th scope="row">Border: Single</th><td>2 from Seafarers${k('Single') > 2 ? ', 2 from the base 5–6 box, plain sea side up' : ''}</td></tr>`; }
-  $('rules').textContent = `Play to ${Catan.TARGET(opt)} points.` + (opt.islands === 1 ? '' : ' First settlement on each new island: 1 extra point.') + (opt.ck ? ' The robber goes on a desert after the first barbarian attack.' : ' The robber starts on a desert.') + ' No pirate.' + (opt.ck && String(b.size) !== '70' ? ' The barbarian ship goes from S to E.' : '');
+  const M = Catan.MODES[Catan.modeKey(opt)]; $('rules').textContent = `Play to ${Catan.TARGET(opt)} points.` + (M.home ? ' Start on the main island, not in the areas outlined in dark blue.' : '') + (M.bonus ? ` Your first settlement ${M.home ? 'in each outlined area' : 'on each new island'}: ${M.bonus} extra point${M.bonus > 1 ? 's' : ''}.` : '') + (opt.ck ? ' The robber goes on a desert after the first barbarian attack.' : ' The robber starts on a desert.') + ' No pirate.' + (opt.ck && String(b.size) !== '70' ? ' The barbarian ship goes from S to E.' : '');
 }
 
 /* ---- buttons ---- */
 const cores = navigator.hardwareConcurrency || 4; $('cores').innerHTML = Array.from({ length: cores }, (_, i) => `<option${i + 1 === Math.max(1, cores - 1) ? ' selected' : ''}>${i + 1}</option>`).join('');
 $('go').onclick = () => { if (pool.length) { stop(); busy(false); show(cur.b, cur.opt, null, true); $('title').textContent = 'Stopped. This board hasn’t been fully tested'; } else find(); };
 $('one').onclick = one; $('test').onclick = test; $('print').onclick = () => window.print();
+const about = () => { const m = $('mode').value; $('about').textContent = ABOUT[m]; $('many').hidden = m !== 'islands'; };
+$('mode').innerHTML = Object.keys(Catan.MODES).map(m => `<option value="${m}">${Catan.MODES[m].name}</option>`).join(''); $('mode').onchange = about; about();
 $('spots').onchange = () => { if (cur) $('board').innerHTML = boardSVG(cur.b, cur.s, cur.opt.ck); };
 $('save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(cur)], { type: 'application/json' })); a.download = `catan-board-${cur.b.seed}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 $('open').onclick = () => $('file').click();
-$('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (!Catan.SIZES[d.b.size] || Catan.check(d.b).length) throw 0; if (d.s && !d.s.spotN) d.s = null; /* saved before the newer checks */ $('players').value = d.opt.players; $('islands').value = d.opt.islands; $('size').value = d.opt.size; if (!$('size').value) $('size').value = '70w'; $('ck').checked = !!d.opt.ck; show(d.b, d.opt, d.s, true); } catch (_) { $('title').textContent = 'That file isn’t a saved board'; $('msg').textContent = 'Choose a file named like catan-board-123.json that this page saved.'; } };
+$('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const d = JSON.parse(await f.text()); if (!Catan.SIZES[d.b.size] || Catan.check(d.b, true).length) throw 0; if (d.s && !d.s.spotN) d.s = null; /* saved before the newer checks */ $('players').value = d.opt.players; $('mode').value = Catan.modeKey(d.opt); $('islands').value = d.opt.islands === 1 ? 3 : d.opt.islands; about(); $('size').value = d.opt.size; if (!$('size').value) $('size').value = '70w'; $('ck').checked = !!d.opt.ck; show(d.b, d.opt, d.s, true); } catch (_) { $('title').textContent = 'That file isn’t a saved board'; $('msg').textContent = 'Choose a file named like catan-board-123.json that this page saved.'; } };
 one();
 })();
 </script>
