@@ -2,7 +2,7 @@
 
 Makes big, fair Catan boards for 3 to 6 players, using the real pieces in the 6th-edition base game, Seafarers and Cities & Knights, plus the 5-6 player box for each. Bots play thousands of games on every board to find one where no seat or starting spot has a real edge. It is one file that runs in your browser, on your own computer.
 
-Seven scenarios, from one big island to a main island with smaller ones you sail to. The picture shows every hex, number, port and border piece, so you can build it on the table.
+Six scenarios, from one big island to a main island with smaller ones you sail to. The picture shows every hex, number, port and border piece, so you can build it on the table.
 
 ## Use it
 
@@ -20,13 +20,10 @@ Seven scenarios, from one big island to a main island with smaller ones you sail
 | Treasure islands: all gold is on the small islands | Main island only | 2 | 14 (16) |
 | Across the desert: a desert wall cuts off land | Main island only | 2 | 14 (16) |
 | Ring island: gold island in a central lagoon | The ring only | 2 | 12 (14) |
-| Fog islands: the sea between two islands is unexplored | Either visible island | none | 12 (14) |
 | Several islands | Anywhere | 1 | 12 (14) |
 | One big island | Anywhere | none | 10 (13) |
 
-Main island, desert and fog follow the official Heading for New Shores, Through the Desert and The Fog Islands rules, on random maps. The rest are house scenarios. In the first four, ports are only on the main island.
-
-**Fog islands:** the middle spaces stay empty at setup. Its hexes and discs sit in two shuffled face-down piles, and reaching a space with a ship or road turns a hex over and gives you one card of what it makes. Nobody can know where things will land, so the bots reshuffle the fog for every test game. Two house rules keep the discs legal: every 2 and 12 is on the visible islands, and a 6 or 8 that would land on gold or beside another 6 or 8 goes back in the pile for a different disc (unless it is the last one left). The Cities & Knights rulebook advises against combining it with Fog Islands or many small islands, because barbarian attacks hit harder there.
+The first and third follow the official Heading for New Shores and Through the Desert rules, on random maps. The rest are house scenarios. In the first four, ports are only on the main island. The Cities & Knights rulebook advises against combining it with many small islands, because barbarian attacks hit harder there.
 
 ## How it decides
 
@@ -38,7 +35,7 @@ A board's unfairness score adds up three things (seats count double, because nob
 
 - **Seats:** every seat wins within 2.5 percentage points of an even share, after allowing for luck.
 - **Starting spots:** how much more some starting places win than others, typically (root mean square) no more than 6 points.
-- **Winner's lead:** how far the winner finishes ahead of the other players' average, as a share of the winner's points. The limit is 36%, or 39% in the scenarios with 2-point bonuses and in Fog islands, where bonuses or lucky finds naturally put winners further ahead. Someone always wins, so this never gets near zero: ordinary test boards ranged from about 32% to 37%.
+- **Winner's lead:** how far the winner finishes ahead of the other players' average, as a share of the winner's points. The limit is 36%, or 39% in the scenarios with 2-point bonuses, where winners naturally finish further ahead. Someone always wins, so this never gets near zero: ordinary test boards ranged from about 32% to 37%.
 
 The last two limits are our own choice, based on 56 test boards. Open **Fairness results** and tick the box there to see each starting spot's win rate on the board.
 
