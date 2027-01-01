@@ -1,6 +1,6 @@
 // node test/engine.test.js  - setup rules, game invariants, repeatability
 const C = require('../src/engine.js'), assert = require('assert');
-let boards = 0, states = 0, fogBoards = 0, fogGames = 0, explored = 0; const badRed = new Set();
+let boards = 0, states = 0, fogBoards = 0, fogGames = 0, explored = 0; const seenAct = {}; const badRed = new Set();
 const SHAPES = process.argv[2] ? process.argv[2].split(',') : ['70w', 70, 63], HOME = ['main', 'treasure', 'desert', 'ring'];
 for (const size of SHAPES) for (const kind of [1, 2, 3, 4, 0].concat(parseInt(size) === 70 && size !== '70w' ? [] : HOME.concat('fog'))) for (const players of [3, 4, 6]) {
   const opt = typeof kind === 'string' ? { size, mode: kind, islands: 0, players, ck: players !== 4 } : { size, islands: kind, players, ck: players !== 4 }, home = HOME.includes(kind);
@@ -20,7 +20,7 @@ for (const size of SHAPES) for (const kind of [1, 2, 3, 4, 0].concat(parseInt(si
     if (kind === 'fog') { assert(b.fog.terr.length >= 15 && b.terr.includes(6) && !b.terr.includes(5), 'fog hides the gold, a desert stays in sight'); fogBoards++; }
     for (let k = 0; k < 3; k++) {
       let last = null; const before = JSON.stringify(b);
-      const r = C.play(P, opt, k + 1, d => {
+      const watch = d => {
         if (home) for (const p of d.pl) assert(p.starts.every(v => g.V[v].c.every(c => b.isl[c] <= 0)), 'starts only on the main island');
         states++;
         if (b.fog) { const q = d.P.b, left = q.terr.filter(t => t === 8).length; last = q; assert.strictEqual(left, d.P.stack.length, 'one hex drawn per space');
@@ -32,12 +32,21 @@ for (const size of SHAPES) for (const kind of [1, 2, 3, 4, 0].concat(parseInt(si
           assert(p.city.length <= 4 && p.roads <= 15 && p.ships <= 15, 'piece limits'); if (!opt.ck) assert(p.set.length <= 5);
           assert(p.meta <= p.city.length, 'metropolis needs a city'); p.kn.forEach((x, i) => assert(x >= 0 && x <= 2 && p.act[i] >= 0 && p.act[i] <= x, 'knights'));
           assert.strictEqual(p.len, d.longest(p), 'route length');
-          for (const v of p.set.concat(p.city)) { assert.strictEqual(d.vOwn[v], p.i); assert(d.V[v].e.some(e => d.eOwn[e] === p.i), 'building joined to a route'); }
+          for (const v of p.set.concat(p.city)) { assert.strictEqual(d.vOwn[v], p.i); if (!opt.ck) assert(d.V[v].e.some(e => d.eOwn[e] === p.i), 'building joined to a route'); }
           p.set.forEach(v => assert(!d.vCity[v])); p.city.forEach(v => assert(d.vCity[v]));
         }
         d.vOwn.forEach((o, v) => { if (o >= 0) { assert(d.P.build[v]); d.V[v].n.forEach(w => assert(d.vOwn[w] < 0, 'distance rule')); } });
         d.eOwn.forEach((o, e) => { if (o >= 0) assert(d.eShip[e] ? d.P.ship[e] : d.P.road[e], 'edge type'); });
-      });
+        if (opt.ck) {
+          let knights = 0; for (const p of d.pl) for (const q of p.ks) { knights++; assert.strictEqual(d.kAt[q.v], p.i); assert(d.vOwn[q.v] < 0, 'knights stand on empty spots'); assert(d.V[q.v].e.some(e => d.eOwn[e] === p.i), 'knights stand beside their own route'); }
+          assert.strictEqual(d.kAt.filter(x => x >= 0).length, knights, 'one knight per spot'); for (const p of d.pl) for (let l = 0; l < 3; l++) { assert.strictEqual(p.kn[l], p.ks.filter(q => q.l === l).length); assert.strictEqual(p.act[l], p.ks.filter(q => q.l === l && q.on).length); }
+          if (!b.fog) { b.num.forEach((m, i) => { const now = d.P.b.num[i]; if ([0, 2, 6, 8, 12].includes(m)) assert.strictEqual(now, m, 'Invention leaves 2, 6, 8 and 12 alone'); if (now) assert(d.P.byNum[now].includes(i)); }); assert.deepStrictEqual(d.P.b.num.slice().sort(), b.num.slice().sort(), 'discs only swap'); }
+        }
+      };
+      watch.note = (what, x) => { const key = what === 'card' ? x : what; seenAct[key] = (seenAct[key] || 0) + 1; if (what !== 'raid') return;
+        const cities = x.was.reduce((a, q) => a + q.city, 0), def = x.was.reduce((a, q) => a + q.s, 0), low = Math.min(...x.was.filter(q => q.free).map(q => q.s));
+        x.was.forEach((q, i) => assert.strictEqual(q.city - x.now[i], def < cities && q.free && q.s === low ? 1 : 0, 'a lost raid costs exactly the weakest defenders one city each')); if (def < cities) seenAct.lost = (seenAct.lost || 0) + 1; };
+      const r = C.play(P, opt, k + 1, watch);
       if (b.fog) { assert.strictEqual(JSON.stringify(b), before, 'a game never changes the board'); fogGames++; explored += r.landed; assert.strictEqual(r.landed, b.fog.terr.length - last.terr.filter(t => t === 8).length); }
       if (r.winner >= 0) assert(r.vps[r.winner] >= C.TARGET(opt), 'winner reached the target');
     }
@@ -58,4 +67,6 @@ assert(Math.abs(C.gapOf([10, 5, 5], 0) - .5) < 1e-9); assert.strictEqual(C.gapOf
   const opt = { size: 70, islands: 3, players: 6, ck: true }, b = C.generate(opt, 5, 1500), s = C.simulate(b, opt, 200, 1); assert(Object.keys(s.spotN).length > 25, 'starts move around'); assert.strictEqual(Object.values(s.spotN).reduce((a, x) => a + x, 0), 200 * 12);
   assert.deepStrictEqual(C.merge(C.simulate(b, opt, 50, 1), C.simulate(b, opt, 50, 51)).spotN, C.simulate(b, opt, 100, 1).spotN); }
 if (fogGames) { assert(explored / fogGames > 4, 'bots explore'); assert(badRed.size <= fogGames * .1, 'a 6 or 8 only breaks a rule when no other disc is left'); console.log(`fog: ${fogBoards} boards, ${(explored / fogGames).toFixed(1)} hexes explored per game, ${badRed.size} of ${fogGames} games ran out of legal discs`); }
+for (const k of ['raid', 'lost', 'chase', 'displace', 'move', 'alchemy', 'invention', 'diplomacy', 'intrigue', 'merchant', 'treason']) assert(seenAct[k] > 0, 'never happened in any test game: ' + k);
+console.log('happened in test games:', JSON.stringify(seenAct));
 console.log(`ok: ${boards} boards legal and repeatable, ${states} game turns checked`);

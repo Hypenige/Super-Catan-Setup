@@ -26,7 +26,7 @@ Seven scenarios, from one big island to a main island with smaller ones you sail
 
 Main island, desert and fog follow the official Heading for New Shores, Through the Desert and The Fog Islands rules, on random maps. The rest are house scenarios. In the first four, ports are only on the main island.
 
-**Fog islands:** the middle spaces stay empty at setup. Its hexes and discs sit in two shuffled face-down piles, and reaching a space with a ship or road turns a hex over and gives you one card of what it makes. Nobody can know where things will land, so the bots reshuffle the fog for every test game. Two house rules keep the discs legal: every 2 and 12 is on the visible islands, and a 6 or 8 that would land on gold or beside another 6 or 8 goes back in the pile for a different disc (unless it is the last one left).
+**Fog islands:** the middle spaces stay empty at setup. Its hexes and discs sit in two shuffled face-down piles, and reaching a space with a ship or road turns a hex over and gives you one card of what it makes. Nobody can know where things will land, so the bots reshuffle the fog for every test game. Two house rules keep the discs legal: every 2 and 12 is on the visible islands, and a 6 or 8 that would land on gold or beside another 6 or 8 goes back in the pile for a different disc (unless it is the last one left). The Cities & Knights rulebook advises against combining it with Fog Islands or many small islands, because barbarian attacks hit harder there.
 
 ## How it decides
 
@@ -44,12 +44,11 @@ The last two limits are our own choice, based on 56 test boards. Open **Fairness
 
 ## What the bots play
 
-Building, ships, ports, bank trades, simple one-for-one player trades, the robber, development cards, Longest Route, Largest Army, island bonus points, and the 5-6 player paired turns. With Cities & Knights: commodities, city improvements, metropolises, knights, walls, barbarian attacks and progress cards.
+Building, ships, ports, bank trades, simple one-for-one player trades, the robber, development cards, Longest Route, Largest Army, island bonus points, and the 5-6 player paired turns. With Cities & Knights: commodities, city improvements, metropolises, knights, walls, barbarian attacks and all three progress card decks. Knights stand on the board: they block rival roads and settlements, cut Longest Route, push out weaker knights and chase the robber.
 
 Simplified or left out:
 
-- Knights count for defence and chasing the robber, but don't stand on the board or block roads.
-- Alchemy, Invention, Diplomacy and Intrigue cards do nothing when drawn.
+- Bots only use Diplomacy on other players' roads, never to move one of their own.
 - Ships don't move once built, and there is no pirate.
 - The bots are decent, not expert. A fair result means fair between equally skilled bots, which is good evidence for people but not proof.
 - The no-touching rule for 2s and 12s is a house rule, and so are the points for the house scenarios above.

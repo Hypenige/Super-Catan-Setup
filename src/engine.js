@@ -310,23 +310,24 @@ function fogGame(P, rnd) {
 }
 
 function play(P, opt, seed, debug) {
-  const rnd = RNG(seed); if (P.b.fog) P = fogGame(P, rnd);
+  const rnd = RNG(seed); if (P.b.fog) P = fogGame(P, rnd); else if (opt.ck) P = Object.assign({}, P, { b: Object.assign({}, P.b, { num: P.b.num.slice() }), byNum: P.byNum.map(a => a.slice()) }); // the Invention card moves discs
+  const note = (debug && debug.note) || (() => {});
   const { g, b, nV, nE } = P, V = g.V, E = g.E, C = g.C, n = opt.players, ck = !!opt.ck, goalVP = TARGET(opt), bonus = modeOf(opt).bonus, hidden = P.hidden;
-  const vOwn = new Int8Array(nV).fill(-1), vCity = new Uint8Array(nV), eOwn = new Int8Array(nE).fill(-1), eShip = new Uint8Array(nE);
+  const vOwn = new Int8Array(nV).fill(-1), vCity = new Uint8Array(nV), eOwn = new Int8Array(nE).fill(-1), eShip = new Uint8Array(nE), kAt = new Int8Array(nV).fill(-1); // kAt: whose knight stands on each intersection
   const big = n > 4, cap = [0, 1, 2, 3, 4].map(() => big ? 24 : 19).concat([0, 0, 0].map(() => ck ? (big ? 18 : 12) : 0)), bank = cap.slice();
   let robber = ck ? -1 : (P.deserts.length ? P.deserts[rnd.int(P.deserts.length)] : -1), robberOn = !ck, ver = 1, army = -1, route = -1, routeLen = 4, merchant = -1, merchantT = -1, turns = 0, winner = -1;
   const W = ck ? RES_W_CK : RES_W;
   const pl = []; for (let i = 0; i < n; i++) { // each bot gets its own random taste, independent of seat
     const j = (c, k) => c * Math.exp(k * (rnd() + rnd() - 1));
     pl.push({ i, h: new Array(8).fill(0), rate: new Array(8).fill(0), ratio: [4, 4, 4, 4, 4, 4, 4, 4], starts: [], set: [], city: [], roads: 0, ships: 0, dev: [], fresh: [], knights: 0, vpx: 0, homes: 0, len: 0, taste: { res: W.map(x => j(x, .25)), settle: j(1, .3), city: j(1, .3), dev: j(1, .5), imp: j(1, .4), def: j(1, .4), fog: hidden ? j(1, .4) * (opt.fogTaste ? opt.fogTaste[i] : 1) : 0 },
-      tr: [0, 0, 0], meta: 0, kn: [0, 0, 0], act: [0, 0, 0], walls: 0, cards: [], crane: 0, fleet: -1, siteV: 0, site: null });
+      tr: [0, 0, 0], meta: 0, ks: [], kn: [0, 0, 0], act: [0, 0, 0], walls: 0, cards: [], crane: 0, fleet: -1, siteV: 0, site: null });
   }
   let devDeck = []; const put = (k, m) => { for (let i = 0; i < m; i++) devDeck.push(k); }; // K knight, V point, R roads, M monopoly, I invention
   put('K', big ? 20 : 14); put('V', 5); put('R', big ? 3 : 2); put('M', big ? 3 : 2); put('I', big ? 3 : 2); rnd.shuffle(devDeck);
   const deck = ck ? [ // science, trade, politics; counts from the 6th-edition rulebook
-    { crane: 2, wall: 1, irrigation: 2, medicine: 2, mining: 2, vp: 1, roads: 2, smithing: 2, none: 4 },
+    { crane: 2, wall: 1, irrigation: 2, medicine: 2, mining: 2, vp: 1, roads: 2, smithing: 2, alchemy: 2, invention: 2 },
     { harbor: 2, guild: 2, merchant: 6, fleet: 2, resmono: 4, commono: 2 },
-    { encourage: 2, espionage: 3, vp: 1, sabotage: 2, taxation: 2, treason: 2, wedding: 2, none: 4 }].map(o => { const a = []; for (const k in o) for (let i = 0; i < o[k]; i++) a.push(k); return rnd.shuffle(a); }) : null;
+    { encourage: 2, espionage: 3, vp: 1, sabotage: 2, taxation: 2, treason: 2, wedding: 2, diplomacy: 2, intrigue: 2 }].map(o => { const a = []; for (const k in o) for (let i = 0; i < o[k]; i++) a.push(k); return rnd.shuffle(a); }) : null;
   const metro = [-1, -1, -1]; let barb = 0;
 
   const hand = p => { let s = 0; for (let i = 0; i < 8; i++) s += p.h[i]; return s; };
@@ -338,16 +339,16 @@ function play(P, opt, seed, debug) {
   const randomCard = p => { let k = rnd.int(hand(p)); for (let i = 0; i < 8; i++) { if (k < p.h[i]) return i; k -= p.h[i]; } return -1; };
   const steal = (to, from) => { if (!hand(from)) return; const r = randomCard(from); from.h[r]--; to.h[r]++; };
   const discardHalf = p => { let k = hand(p) >> 1; while (k--) { let w = -1, m = -1; for (let i = 0; i < 8; i++) if (p.h[i]) { const s = p.h[i] * (1.2 - Math.min(.5, p.rate[i])) + rnd() * .5; if (s > m) { m = s; w = i; } } p.h[w]--; bank[w]++; } };
-  const freeSpot = v => P.build[v] && clear(v), clear = v => { if (vOwn[v] >= 0) return false; for (const a of V[v].n) if (vOwn[a] >= 0) return false; return true; };
+  const freeSpot = v => P.build[v] && clear(v), rivalK = (p, v) => kAt[v] >= 0 && kAt[v] !== p.i, clear = v => { if (vOwn[v] >= 0 || kAt[v] >= 0) return false; for (const a of V[v].n) if (vOwn[a] >= 0) return false; return true; };
 
   function produceRate(p, v, k) { for (const c of V[v].c) { const t = b.terr[c]; if (t > 5) continue; const q = PIPS[b.num[c]] / 36 * k; if (t === GOLD) { for (let r = 0; r < 5; r++) p.rate[r] += q / 5; } else p.rate[t] += q; } }
   function cityRate(p, v, k) { if (!ck) return produceRate(p, v, k); for (const c of V[v].c) { const t = b.terr[c]; if (t > 5) continue; const q = PIPS[b.num[c]] / 36 * k; if (t === GOLD) for (let r = 0; r < 5; r++) p.rate[r] += q / 5; else p.rate[COMM[t] || t] += q; } }
   function ratios(p) { const q = [4, 4, 4, 4, 4, 4, 4, 4]; const at = v => { const t = P.port[v]; if (t === 5) { for (let i = 0; i < 8; i++) if (q[i] > 3) q[i] = 3; } else if (t >= 0) q[t] = 2; }; p.set.forEach(at); p.city.forEach(at); if (p.tr[1] >= 3) q[5] = q[6] = q[7] = 2; if (merchant === p.i && merchantT >= 0 && merchantT < 5) q[merchantT] = 2; if (p.fleet >= 0) q[p.fleet] = 2; p.ratio = q; }
 
-  /* longest route: roads and ships join only at one of your own buildings; rival buildings break it */
+  /* longest route: roads and ships join only at one of your own buildings; rival buildings and knights break it */
   let landed = 0; const reach = bonus > 1 ? 5 : 4, mark = new Uint8Array(nE);
   function longest(p) {
-    const dfs = (v, kind, len) => { let best = len; const o = vOwn[v]; if (o >= 0 && o !== p.i && len) return best; for (const e of V[v].e) { if (eOwn[e] !== p.i || mark[e]) continue; if (kind >= 0 && kind !== eShip[e] && o !== p.i) continue; mark[e] = 1; const r = dfs(E[e].a === v ? E[e].b : E[e].a, eShip[e], len + 1); mark[e] = 0; if (r > best) best = r; } return best; };
+    const dfs = (v, kind, len) => { let best = len; const o = vOwn[v]; if (len && ((o >= 0 && o !== p.i) || rivalK(p, v))) return best; for (const e of V[v].e) { if (eOwn[e] !== p.i || mark[e]) continue; if (kind >= 0 && kind !== eShip[e] && o !== p.i) continue; mark[e] = 1; const r = dfs(E[e].a === v ? E[e].b : E[e].a, eShip[e], len + 1); mark[e] = 0; if (r > best) best = r; } return best; };
     let m = 0; for (let v = 0; v < nV; v++) { let d = 0; for (const e of V[v].e) if (eOwn[e] === p.i) d++; if (d) { const r = dfs(v, -1, 0); if (r > m) m = r; } } return m;
   }
   function checkRoute() {
@@ -357,6 +358,7 @@ function play(P, opt, seed, debug) {
     if (route < 0 || pl[route].len < m || m < 5) { route = top.length === 1 ? top[0].i : -1; routeLen = route >= 0 ? m : 4; }
   }
   function addEdge(p, e, ship) { eOwn[e] = p.i; eShip[e] = ship ? 1 : 0; ship ? p.ships++ : p.roads++; ver++; p.len = longest(p); checkRoute(); if (hidden) for (const v of [E[e].a, E[e].b]) if (hidden[v]) for (const c of V[v].c) if (b.terr[c] === FOG) explore(p, c); }
+  function dropEdge(e) { const q = pl[eOwn[e]]; eShip[e] ? q.ships-- : q.roads--; eOwn[e] = -1; eShip[e] = 0; ver++; q.len = longest(q); checkRoute(); }
   function explore(p, c) { // draw a hex; land also gets a disc and gives one card. A 6 or 8 that breaks a setup rule is swapped for the next disc that fits
     const t = b.terr[c] = P.stack.pop(); landed++; ver++; for (const v of C[c].v) hidden[v]--;
     for (const e of C[c].e) { const at = E[e].c; P.road[e] = at.some(x => b.terr[x] < SEA); P.ship[e] = at.length < 2 || at.some(x => b.terr[x] >= SEA); }
@@ -377,7 +379,7 @@ function play(P, opt, seed, debug) {
   function findSite(p) {
     if (p.siteV === ver) return p.site; p.siteV = ver; dist.fill(-1); let qh = 0, qt = 0;
     const push = (v, k, d, e) => { const s = v * 2 + k; if (dist[s] < 0) { dist[s] = d; from[s] = e; queue[qt++] = s; } };
-    for (let e = 0; e < nE; e++) if (eOwn[e] === p.i) for (const v of [E[e].a, E[e].b]) if (vOwn[v] < 0) push(v, eShip[e], 0, -1); else if (vOwn[v] === p.i) { push(v, 0, 0, -1); push(v, 1, 0, -1); }
+    for (let e = 0; e < nE; e++) if (eOwn[e] === p.i) for (const v of [E[e].a, E[e].b]) if (rivalK(p, v)) continue; else if (vOwn[v] < 0) push(v, eShip[e], 0, -1); else if (vOwn[v] === p.i) { push(v, 0, 0, -1); push(v, 1, 0, -1); }
     for (const v of p.set) { push(v, 0, 0, -1); push(v, 1, 0, -1); } for (const v of p.city) { push(v, 0, 0, -1); push(v, 1, 0, -1); }
     const pLand = hidden && P.stack.length ? P.stack.filter(t => t < 6).length / P.stack.length : 0; let best = null, bs = 0, sail = null, ss = 0; const g0 = Math.max(.25, 1 - vp(p) / goalVP);
     while (qh < qt) {
@@ -390,7 +392,7 @@ function play(P, opt, seed, debug) {
         const isNew = bonus > 0 && !(p.homes >> P.isl[v] & 1), value = (10 + (isNew ? 10 * bonus : 0) + 1.3 * val * g0) * (P.build[v] ? 1 : 1 - Math.pow(1 - pLand, dark)) + 2 * dark * pLand, sc = value / (2.2 + 1.1 * d);
         if (sc > bs) { bs = sc; best = { v, d, s, value, pts: isNew ? 1 + bonus : 1 }; }
       }
-      if (d >= reach || (vOwn[v] >= 0 && vOwn[v] !== p.i)) continue;
+      if (d >= reach || (vOwn[v] >= 0 && vOwn[v] !== p.i) || rivalK(p, v)) continue;
       for (const e of V[v].e) if (eOwn[e] < 0 && (k ? P.ship[e] : P.road[e])) push(E[e].a === v ? E[e].b : E[e].a, k, d + 1, e);
     }
     for (const t of [best, sail]) if (t && t.d) { // walk back to the first edge of the path
@@ -406,7 +408,7 @@ function play(P, opt, seed, debug) {
       if (eOwn[e] >= 0) continue;
       for (let ship = 0; ship < 2; ship++) {
         if (!(ship ? P.ship[e] : P.road[e]) || (ship ? p.ships : p.roads) >= 15) continue;
-        const ok = [E[e].a, E[e].b].some(v => vOwn[v] === p.i || (vOwn[v] < 0 && V[v].e.some(x => eOwn[x] === p.i && eShip[x] === ship))); if (!ok) continue;
+        const ok = [E[e].a, E[e].b].some(v => vOwn[v] === p.i || (vOwn[v] < 0 && !rivalK(p, v) && V[v].e.some(x => eOwn[x] === p.i && eShip[x] === ship))); if (!ok) continue;
         eOwn[e] = p.i; eShip[e] = ship; const l = longest(p); eOwn[e] = -1; eShip[e] = 0;
         if (l > p.len) return { e, ship, steps: Math.max(1, routeLen + 1 - p.len) };
       }
@@ -455,15 +457,71 @@ function play(P, opt, seed, debug) {
         go((takes ? 20 : 4 + (L === 3 ? 4 : 0) + (metro[t] < 0 ? L * 1.6 : L === 5 && metro[t] === p.i ? 2 : .5)) * p.taste.imp, c, c, () => { p.crane = 0; p.tr[t] = L; if (takes) { if (metro[t] >= 0) pl[metro[t]].meta--; metro[t] = p.i; p.meta++; } ratios(p); }, takes ? 2 : 0); }
       let cities = 0, def = 0; for (const q of pl) { cities += q.city.length; def += strength(q); }
       const risk = p.city.length && def < cities ? (.5 + barb / 7) * (freeCity(p) ? 1.3 : .7) : .25, idle = p.kn.reduce((a, k, i) => a + (k - p.act[i]) * (i + 1), 0), D = p.taste.def;
-      if (idle) go((4 + 12 * risk * (barb >= 3 ? 1.2 : .5)) * D, COST.active, COST.active, () => { for (let i = 2; i >= 0; i--) if (p.kn[i] > p.act[i]) { p.act[i]++; break; } }, 0);
-      if (p.kn[0] < 2) go((3 + 9 * risk) * D, add(COST.knight, COST.active, 1), COST.knight, () => p.kn[0]++, 0);
+      if (idle) go((4 + 12 * risk * (barb >= 3 ? 1.2 : .5)) * D, COST.active, COST.active, () => { p.ks.filter(k => !k.on).sort((a, c) => c.l - a.l)[0].on = true; sync(p); }, 0);
+      if (p.kn[0] < 2 && knightSpots(p).length) go((3 + 9 * risk) * D, add(COST.knight, COST.active, 1), COST.knight, () => putKnight(p, bestSpot(p, knightSpots(p)), 0, false), 0);
       const up = p.kn[0] && p.kn[1] < 2 ? 0 : p.kn[1] && p.kn[2] < 2 && p.tr[2] >= 3 ? 1 : -1;
       if (up >= 0 && !p.promoted) go((2.5 + 8 * risk) * D, COST.knight, COST.knight, () => { promote(p, up); p.promoted = 1; }, 0);
       if (p.walls < Math.min(3, p.city.length)) go(3, COST.wall, COST.wall, () => p.walls++, 0);
     }
     return G.sort((a, c) => c.s - a.s);
   }
-  function promote(p, k) { const on = p.act[k] === p.kn[k]; p.kn[k]--; if (on) p.act[k]--; p.kn[k + 1]++; if (on) p.act[k + 1]++; }
+  function promote(p, k) { const t = p.ks.filter(x => x.l === k).sort((a, c) => c.on - a.on)[0]; t.l++; sync(p); }
+
+  /* knights stand on intersections beside your own routes. They block rival roads, ships and settlements, and cut Longest Route.
+     ks holds each knight { v: where, l: level 0-2, on: active }; kn and act count them by level */
+  function sync(p) { p.kn = [0, 0, 0]; p.act = [0, 0, 0]; for (const k of p.ks) { p.kn[k.l]++; if (k.on) p.act[k.l]++; } }
+  function recut(v) { ver++; for (const q of pl) if (V[v].e.some(e => eOwn[e] === q.i)) q.len = longest(q); checkRoute(); }
+  function putKnight(p, v, l, on) { p.ks.push({ v, l, on }); kAt[v] = p.i; sync(p); recut(v); }
+  function liftKnight(p, k) { p.ks.splice(p.ks.indexOf(k), 1); kAt[k.v] = -1; sync(p); recut(k.v); }
+  function moveKnight(p, k, v) { const old = k.v; kAt[old] = -1; kAt[v] = p.i; k.v = v; recut(old); recut(v); }
+  const mineAt = (p, v) => { let m = 0; for (const e of V[v].e) if (eOwn[e] === p.i) m++; return m; };
+  const knightSpots = p => { const r = []; for (let v = 0; v < nV; v++) if (vOwn[v] < 0 && kAt[v] < 0 && mineAt(p, v)) r.push(v); return r; };
+  function reachOf(p, at) { // where a knight can go along its owner's routes: empty spots, and rival knights it could push out
+    const seen = new Set([at * 2, at * 2 + 1]), st = [at * 2, at * 2 + 1], open = new Set(), rivals = new Set();
+    while (st.length) { const s = st.pop(), v = s >> 1, k = s & 1;
+      for (const e of V[v].e) { if (eOwn[e] !== p.i || eShip[e] !== k) continue; const u = E[e].a === v ? E[e].b : E[e].a;
+        if (rivalK(p, u)) { rivals.add(u); continue; } if (vOwn[u] >= 0 && vOwn[u] !== p.i) continue; if (vOwn[u] < 0 && kAt[u] < 0 && u !== at) open.add(u);
+        for (const j of vOwn[u] === p.i ? [0, 1] : [k]) if (!seen.has(u * 2 + j)) { seen.add(u * 2 + j); st.push(u * 2 + j); } } }
+    return { open: [...open], rivals: [...rivals] };
+  }
+  function bestSpot(p, list) { // stand in rivals' way and near your own hexes, but not where you want to build
+    let b1 = list[0], m = -1e9; for (const v of list) {
+      let s = rnd() * .3; if (freeSpot(v)) s -= 5; for (const q of pl) if (q !== p) { const r = mineAt(q, v); if (r) s += 1.5; if (r > 1) s += route === q.i ? 4 : 1.5; }
+      for (const c of V[v].c) { let own = 0; for (const w of C[c].v) if (vOwn[w] === p.i) own++; s += .3 * own; if (c === robber && own) s += 2; }
+      if (s > m) { m = s; b1 = v; } } return b1;
+  }
+  const inMyWay = (p, v) => (mineAt(p, v) > 1 ? 3 : 0) + (P.build[v] && vOwn[v] < 0 && !V[v].n.some(a => vOwn[a] >= 0) ? 2 : 0);
+  function pushOut(v) { const q = pl[kAt[v]], k = q.ks.find(x => x.v === v), to = reachOf(q, v).open; if (to.length) moveKnight(q, k, bestSpot(q, to)); else liftKnight(q, k); }
+  function knightActions(p) { // only knights that were active when the turn began; acting lays them down, so not just before a raid
+    if (barb >= 4) return; const hurt = robberOn && robber >= 0 && C[robber].v.some(v => vOwn[v] === p.i), up = p.ks.filter(k => k.on).sort((a, c) => a.l - c.l); let chased = !hurt;
+    for (const k of up) {
+      if (!chased && C[robber].v.includes(k.v)) { k.on = false; chased = true; sync(p); note('chase', k.v); moveRobber(p); continue; }
+      const R = reachOf(p, k.v), t = R.rivals.filter(v => pl[kAt[v]].ks.find(x => x.v === v).l < k.l && inMyWay(p, v)).sort((a, c) => inMyWay(p, c) - inMyWay(p, a))[0];
+      if (t !== undefined) { k.on = false; pushOut(t); moveKnight(p, k, t); sync(p); note('displace', t); continue; }
+      if (!chased && !up.some(x => x.on && C[robber].v.includes(x.v))) { const to = R.open.filter(v => C[robber].v.includes(v)); if (to.length) { k.on = false; chased = true; moveKnight(p, k, bestSpot(p, to)); sync(p); note('move', k.v); } }
+    }
+  }
+  function alchemy(p) { // pick the dice before rolling, when a number would pay well
+    if (!p.cards.some(c => c[0] === 'alchemy')) return 0; let best = 0, m = 0;
+    for (let k = 2; k < 13; k++) { let s = 0; for (const c of P.byNum[k]) if (c !== robber) for (const v of C[c].v) if (vOwn[v] >= 0) s += (vOwn[v] === p.i ? 1 : -.25) * (vCity[v] ? 2 : 1); if (s > m) { m = s; best = k; } }
+    if (m < (p.cards.length > 3 ? 1 : 2.5)) return 0; p.cards.splice(p.cards.findIndex(c => c[0] === 'alchemy'), 1); deck[0].unshift('alchemy'); note('card', 'alchemy'); return best;
+  }
+  function invention(p) { // swap two discs (never a 2, 6, 8 or 12) to put the better number on your own hexes
+    const ok = [], w = []; b.num.forEach((m, c) => { if (!m || PIPS[m] === 5 || PIPS[m] === 1) return; let s = 0; for (const v of C[c].v) if (vOwn[v] >= 0) s += (vOwn[v] === p.i ? 1 : -.4) * (vCity[v] ? 2 : 1); ok.push(c); w[c] = s; });
+    let x = -1, y = -1, m = 1.5; for (const a of ok) for (const c of ok) { const s = (PIPS[b.num[c]] - PIPS[b.num[a]]) * (w[a] - w[c]); if (s > m) { m = s; x = a; y = c; } } if (x < 0) return false;
+    const i = b.num[x], j = b.num[y]; P.byNum[i].splice(P.byNum[i].indexOf(x), 1, y); P.byNum[j].splice(P.byNum[j].indexOf(y), 1, x); b.num[x] = j; b.num[y] = i;
+    for (const q of pl) { q.rate.fill(0); for (const v of q.set) produceRate(q, v, 1); for (const v of q.city) { produceRate(q, v, 1); cityRate(q, v, 1); } } P.val = spotValues(g, b, ck); ver++; return true;
+  }
+  const openEdge = e => { const o = eOwn[e]; return o >= 0 && [E[e].a, E[e].b].some(v => vOwn[v] !== o && kAt[v] !== o && mineAt(pl[o], v) === 1); };
+  function diplomacy(p) { // take a loose road or ship from whoever is ahead, above all the Longest Route holder
+    let be = -1, m = 0; const mine = vp(p); for (let e = 0; e < nE; e++) { const o = eOwn[e]; if (o < 0 || o === p.i || !openEdge(e)) continue; const q = pl[o]; let s = vp(q) > mine ? (vp(q) - mine) * .5 : p.cards.length > 3 ? .1 : 0;
+      if (route === o) { const sh = eShip[e]; eOwn[e] = -1; s += longest(q) < q.len ? 5 : 0; eOwn[e] = o; eShip[e] = sh; } s *= 1 + rnd() * .1; if (s > m) { m = s; be = e; } }
+    if (be < 0) return false; dropEdge(be); return true;
+  }
+  function intrigue(p) { // push out a rival knight standing beside your own route
+    let bv = -1, m = p.cards.length > 3 ? 0 : 1.9; for (const q of pl) if (q !== p) for (const k of q.ks) if (mineAt(p, k.v)) { const s = inMyWay(p, k.v) + .1 * k.l + .05; if (s > m) { m = s; bv = k.v; } }
+    if (bv < 0) return false; pushOut(bv); return true;
+  }
 
   function swap(p, cost) { // one-for-one trades with other players when both sides gain
     for (let w = 0; w < 8; w++) if (p.h[w] < cost[w]) for (let k = 1; k < n; k++) {
@@ -516,22 +574,24 @@ function play(P, opt, seed, debug) {
       else if (k === 'merchant') { let bt = -1, m = -1; for (const v of p.set.concat(p.city)) for (const c of V[v].c) if (b.terr[c] < 5 && p.rate[b.terr[c]] > m) { m = p.rate[b.terr[c]]; bt = b.terr[c]; } const old = merchant; merchant = p.i; merchantT = bt; if (old >= 0) ratios(pl[old]); ratios(p); }
       else if (k === 'fleet') { let w = 0; for (let i = 1; i < 8; i++) if (p.h[i] > p.h[w]) w = i; used = p.h[w] >= 3; if (used) { p.fleet = w; ratios(p); } }
       else if (k === 'resmono' || k === 'commono') { const lo = k === 'resmono' ? 0 : 5, hi = lo ? 8 : 5, q2 = lo ? 1 : 2; let w = lo, s = 0; for (let i = lo; i < hi; i++) { let t = 0; for (const q of pl) if (q !== p) t += Math.min(q2, q.h[i]); if (t > s) { s = t; w = i; } } used = s >= 2; if (used) for (const q of pl) if (q !== p) { const m = Math.min(q2, q.h[w]); q.h[w] -= m; p.h[w] += m; } }
-      else if (k === 'encourage') { used = p.kn.some((x, i) => x > p.act[i]); if (used) p.act = p.kn.slice(); }
+      else if (k === 'encourage') { used = p.kn.some((x, i) => x > p.act[i]); if (used) { p.ks.forEach(x => x.on = true); sync(p); } }
       else if (k === 'espionage') { const q = pl.find(q => q !== p && q.cards.length); if (q) { const c = q.cards.pop(); keep.push(c); } else used = false; }
       else if (k === 'sabotage') { for (const q of pl) if (q !== p && vp(q) >= mine) discardHalf(q); }
       else if (k === 'taxation') { used = robberOn; if (used) moveRobber(p, true); }
-      else if (k === 'treason') { const q = pl.filter(q => q !== p && q.kn.some(x => x)).sort((a, c) => vp(c) - vp(a))[0]; used = !!q; if (q) { const i = q.kn.findIndex(x => x); if (q.act[i] === q.kn[i]) q.act[i]--; q.kn[i]--; if (p.kn[i] < 2) p.kn[i]++; } }
+      else if (k === 'treason') { const q = pl.filter(q => q !== p && q.ks.length).sort((a, c) => vp(c) - vp(a))[0]; used = !!q; if (q) { const t = q.ks.slice().sort((a, c) => a.l - c.l || a.on - c.on)[0]; liftKnight(q, t); let l = t.l; while (l >= 0 && p.kn[l] > 1) l--; const at = knightSpots(p); if (l >= 0 && at.length) putKnight(p, bestSpot(p, at), l, t.on); } }
       else if (k === 'wedding') { for (const q of pl) if (q !== p && vp(q) > mine) for (let m = 0; m < 2 && hand(q); m++) { let w = 0; for (let i = 1; i < 8; i++) if (q.h[i] > q.h[w]) w = i; q.h[w]--; p.h[w]++; } }
-      else if (k === 'none') used = true; // Alchemy, Invention, Diplomacy, Intrigue: drawn but not modelled
-      if (used) deck[cd[1]].unshift(k); else keep.push(cd);
+      else if (k === 'alchemy') used = false; // played before the dice, see alchemy()
+      else if (k === 'invention') used = invention(p); else if (k === 'diplomacy') used = diplomacy(p); else if (k === 'intrigue') used = intrigue(p);
+      if (used) note('card', k); if (used) deck[cd[1]].unshift(k); else keep.push(cd);
     } p.cards = keep.slice(-4);
   }
   function barbarians(first) {
-    let cities = 0, def = 0; for (const q of pl) { cities += q.city.length; def += strength(q); }
+    const was = pl.map(q => ({ s: strength(q), free: freeCity(q), city: q.city.length })); let cities = 0, def = 0; for (const q of pl) { cities += q.city.length; def += strength(q); }
     if (def >= cities) { const m = Math.max(...pl.map(strength)), top = pl.filter(q => strength(q) === m); if (m) { if (top.length === 1) top[0].vpx++; else for (let k = 0; k < n; k++) { const q = pl[(first + k) % n]; if (top.includes(q)) progress(q, q.tr.indexOf(Math.max(...q.tr))); } } }
     else { const el = pl.filter(freeCity); if (el.length) { const m = Math.min(...el.map(strength)); for (const q of el) if (strength(q) === m) { let w = 0; q.city.forEach((v, i) => { if (P.val[v] < P.val[q.city[w]]) w = i; }); // (with no spare settlement piece the city still counts as a settlement)
       const v = q.city.splice(w, 1)[0]; vCity[v] = 0; cityRate(q, v, -1); q.set.push(v); if (q.walls > q.city.length) q.walls--; } } }
-    for (const q of pl) q.act = [0, 0, 0]; barb = 0; if (!robberOn) { robberOn = true; robber = P.deserts.length ? P.deserts[rnd.int(P.deserts.length)] : -1; }
+    note('raid', { was, now: pl.map(q => q.city.length) });
+    for (const q of pl) { q.ks.forEach(k => k.on = false); sync(q); } barb = 0; if (!robberOn) { robberOn = true; robber = P.deserts.length ? P.deserts[rnd.int(P.deserts.length)] : -1; }
   }
 
   function produce(num, first) {
@@ -556,18 +616,18 @@ function play(P, opt, seed, debug) {
   for (let first = 0; winner < 0 && turns < 500; first = (first + 1) % n) {
     turns++; const p = pl[first];
     const begin = q => { q.dev = q.dev.concat(q.fresh); q.fresh = []; q.promoted = 0; q.fleet = -1; ratios(q); };
-    begin(p); const r1 = 1 + rnd.int(6), r2 = 1 + rnd.int(6), num = r1 + r2;
+    begin(p); const fix = ck ? alchemy(p) : 0, r1 = fix ? Math.max(1, fix - 6) : 1 + rnd.int(6), r2 = fix ? fix - r1 : 1 + rnd.int(6), num = r1 + r2;
     if (ck) { const ev = rnd.int(6); if (ev < 3) { if (++barb >= 7) barbarians(first); } else for (let k = 0; k < n; k++) { const q = pl[(first + k) % n], t = ev - 3; if (q.tr[t] && r1 <= q.tr[t] + 1) progress(q, t); } }
     if (num === 7) { for (const q of pl) if (hand(q) > 7 + 2 * q.walls) discardHalf(q); if (robberOn) moveRobber(p); } else produce(num, first);
     for (let half = 0; half < (n > 4 ? 2 : 1) && winner < 0; half++) { // 5-6 players: third player to the left also acts, bank trades only
       const q = half ? pl[(first + 3) % n] : p; if (half) begin(q);
-      if (ck) { playProgress(q); if (robberOn && robber >= 0) { const k = q.act.findIndex(x => x); if (k >= 0 && barb < 4 && C[robber].v.some(v => vOwn[v] === q.i)) { q.act[k]--; moveRobber(q); } } } else devCards(q);
+      if (ck) { knightActions(q); playProgress(q); } else devCards(q);
       for (let x = q.dev.length - 1; x >= 0; x--) if (q.dev[x] === 'V') { q.dev.splice(x, 1); q.vpx++; }
       if (vp(q) >= goalVP) winner = q.i; else act(q, !half);
       for (let x = q.fresh.length - 1; x >= 0; x--) if (q.fresh[x] === 'V') { q.fresh.splice(x, 1); q.vpx++; } // points count at once
       if (winner < 0 && vp(q) >= goalVP) winner = q.i;
     }
-    if (debug) debug({ pl, bank, cap, vOwn, vCity, eOwn, eShip, E, V, P, vp, longest, route, n, hand });
+    if (debug) debug({ kAt, robber, pl, bank, cap, vOwn, vCity, eOwn, eShip, E, V, P, vp, longest, route, n, hand });
   }
   const fin = pl.map(vp), sorted = fin.slice().sort((a, c) => c - a);
   return { winner, turns, vps: fin, margin: sorted[0] - sorted[1], gap: gapOf(fin, winner), starts: pl.map(p => p.starts), landed };
