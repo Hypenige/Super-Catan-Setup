@@ -39,6 +39,14 @@ These need Seafarers.
 
 The first and third follow the official Heading for New Shores and Through the Desert rules, on random maps. The rest are house scenarios. In the first four, ports are only on the main island. The Cities & Knights rulebook advises against combining it with many small islands, because barbarian attacks hit harder there.
 
+## Train the bots on your own computer
+
+[`train-bot.html`](train-bot.html) teaches the bots to play Cities & Knights better. Download it, double-click it and press **Start training**. Nothing to install, and it works offline.
+
+The bots play themselves, and a small neural network that chooses what to build or save for next learns from who won. Every 25 rounds the learner plays the best bot so far, on boards neither has seen, and replaces it only if it clearly wins more. Progress saves itself in the browser. **Save bot to a file** keeps a copy you can open again later, on any computer.
+
+`fair-catan.html` still uses the standard bots. A trained bot isn't used there automatically.
+
 ## How it decides
 
 1. It draws candidate boards that follow the setup rules: no touching 6s and 8s, no touching 2s and 12s, none of them on gold, no ports sharing a corner, and never more pieces than your boxes hold.
@@ -67,5 +75,6 @@ Simplified or left out:
 ## Files
 
 - `src/engine.js` board generator, rules and bots; `src/app.html` the page; `node build.js` joins them into `fair-catan.html`
-- `test/engine.test.js` checks (`node test/engine.test.js`)
+- `src/net.js` the neural network, `src/trainer.js` the self-play training, `src/train.html` the training page and `data/start-bot.json` the bot it starts from; `node build.js` also joins these into `train-bot.html`
+- `test/engine.test.js` checks (`node test/engine.test.js`); `test/trainer.test.js` checks the training
 - `data/`, `docs/catan-reference.md` every piece and rule looked up from the rulebooks

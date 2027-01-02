@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Train the Catan bot</title>
+<style>
+:root{--ink:#1f2b2d;--soft:#4b5a5c;--paper:#f6f3ec;--panel:#fffdf8;--main:#1d5c66;--main-d:#154750;--accent:#b8481f;--line:rgba(31,43,45,.14);--band:rgba(29,92,102,.14);--s1:#1f74c4;--s2:#b8481f}
+@media (prefers-color-scheme:dark){:root{--ink:#ece8df;--soft:#b5bdbb;--paper:#202628;--panel:#293032;--main:#7fc0ca;--main-d:#9bd0d8;--accent:#f0916a;--line:rgba(236,232,223,.18);--band:rgba(127,192,202,.18);--s1:#3987e5;--s2:#d9704a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 "Avenir Next",Avenir,"Segoe UI","Helvetica Neue",Arial,sans-serif}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:16px 32px}main{max-width:880px;margin:0 auto;padding:24px 32px 48px}
+h1{font-size:24px;line-height:1.2;margin:0 0 8px;text-wrap:balance}h2{font-size:20px;line-height:1.3;margin:32px 0 8px;text-wrap:balance}p{margin:0 0 16px;max-width:68ch}.soft{color:var(--soft)}.small{font-size:14px}
+label{font-weight:600;font-size:14px;display:block;margin:0 0 4px}.opts{display:flex;flex-wrap:wrap;gap:16px;align-items:end}
+select,button{font:inherit;height:40px;border:1px solid var(--line);border-radius:8px;color:inherit}select{min-width:96px;padding:0 8px;background:var(--paper)}
+button{font-weight:600;padding:0 16px;background:transparent;cursor:pointer}button:hover{background:var(--band)}button:active{transform:translateY(1px)}button:disabled,select:disabled{opacity:.55;cursor:not-allowed}
+button.go{min-width:176px;background:var(--main);color:var(--panel);border-color:transparent}button.go:hover{background:var(--main-d)}:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#big{font-size:32px;line-height:1.2;font-weight:600;margin:0 0 4px}
+.chart{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}.chart svg{display:block;width:100%;height:auto;touch-action:pan-y}.chart text{font-family:inherit;font-size:13px;fill:var(--soft);font-variant-numeric:tabular-nums}
+.key{display:flex;gap:16px;font-size:14px;margin:0 0 8px}.key i{display:inline-block;width:16px;height:3px;border-radius:2px;margin-right:8px;vertical-align:middle}
+#tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--panel);font-size:13px;line-height:1.5;padding:4px 8px;border-radius:6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}td,th{padding:4px 0;border-bottom:1px solid var(--line);text-align:right;font-weight:400}td:first-child,th:first-child{text-align:left}th{color:var(--soft)}
+details{margin-top:16px}summary{cursor:pointer;font-weight:600}[hidden]{display:none!important}
+@media (max-width:640px){header{padding:16px}main{padding:16px 16px 48px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Train the Catan bot</h1>
+  <div class="opts">
+    <div><label for="cores">Processor cores to use</label><select id="cores"></select></div>
+    <button class="go" id="go">Start training</button>
+    <button id="save">Save bot to a file</button>
+    <button id="open">Open a saved bot</button><input type="file" id="file" accept=".json" hidden>
+  </div>
+</header>
+<main>
+  <p id="big" role="status">Ready to train</p>
+  <p id="msg" class="soft">Leave it running overnight if you can. Keep this window open and stop the computer from sleeping. Progress saves itself about once a minute.</p>
+  <h2>Is the bot getting better?</h2>
+  <p class="soft">How often the best bot wins against a full table of the starting bots, as a multiple of an even share. At 1.0 it is no better. Each point is a new best bot, played on boards it had never seen.</p>
+  <div class="chart" id="chart"><div class="key"><span><i style="background:var(--s1)"></i>4 players, normal board</span><span><i style="background:var(--s2)"></i>6 players, big board</span></div><div id="plot"></div><div id="tip" hidden></div></div>
+  <details><summary>Show the numbers</summary><table><thead><tr><th>Practice games</th><th>4 players</th><th>6 players</th></tr></thead><tbody id="rows"></tbody></table></details>
+  <h2>How it learns</h2>
+  <p>The bots play Cities &amp; Knights against themselves. After each batch of games, a small neural network makes the choices that led to wins a little more likely. Regularly the learner plays the best bot so far, and replaces it only if it clearly wins more.</p>
+  <p>It is normal for many checks to pass without a new best bot.</p>
+  <button id="reset">Start over from the beginning</button>
+</main>
+<script type="text/plain" id="engine">/*ENGINE*/</script>
+<script type="text/plain" id="net">/*NET*/</script>
+<script type="text/plain" id="trainer">/*TRAINER*/</script>
+<script>
+const $ = id => document.getElementById(id), lib = $('net').textContent + '\n' + $('trainer').textContent; (0, eval)(lib);
+const START = /*START*/, NEURONS = 64, CHECK = 25, KEY = 'catan-bot-v1', N = makeNet(NEURONS), fmt = n => Math.round(n).toLocaleString();
+const url = URL.createObjectURL(new Blob([$('engine').textContent + '\n' + lib + `\nconst job=trainerWorker(Catan,makeNet,${NEURONS});onmessage=e=>{let r,err;try{r=job(e.data.m)}catch(x){err=x.message}postMessage({id:e.data.id,r,err})}`], { type: 'text/javascript' }));
+const fresh = () => trainStart(START, N, null, Math.random); let S, running = false, saveOk = true, pool = null, lock = null, last = '';
+try { const t = localStorage.getItem(KEY); S = t ? trainLoad(t, N) : fresh(); if (t) $('big').textContent = 'Ready to carry on'; } catch { S = fresh(); }
+
+function makePool(size) { // any(): next free worker; one(i): that worker, because it holds its own games
+  const ws = [], wait = new Map(), queue = [], free = new Set(); let id = 0, dead = null;
+  const fail = e => { dead = e; wait.forEach(f => f.no(e)); wait.clear(); queue.splice(0).forEach(q => q.no(e)); };
+  const send = (i, m, ok, no) => { if (dead) return no(dead); wait.set(++id, { ok, no }); free.delete(i); ws[i].postMessage({ id, m }); };
+  for (let i = 0; i < size; i++) { const w = new Worker(url); ws.push(w); free.add(i); w.onerror = e => fail(Error(e.message || 'A worker stopped')); w.onmessage = e => { const f = wait.get(e.data.id); wait.delete(e.data.id); if (!f) return; free.add(i); if (e.data.err) f.no(Error(e.data.err)); else f.ok(e.data.r); if (queue.length && free.has(i)) { const q = queue.shift(); send(i, q.m, q.ok, q.no); } }; }
+  return { size, one: (i, m) => new Promise((ok, no) => send(i, m, ok, no)), any: m => new Promise((ok, no) => { const [i] = free; if (i === undefined) queue.push({ m, ok, no }); else send(i, m, ok, no); }), stop: () => { fail(Error('stopped')); ws.forEach(w => w.terminate()); } };
+}
+function store() { try { localStorage.setItem(KEY, trainPack(S)); saveOk = true; } catch { saveOk = false; } }
+const time = s => s < 90 ? Math.round(s) + ' seconds' : s < 5400 ? Math.round(s / 60) + ' minutes' : (s / 3600).toFixed(1) + ' hours';
+function show() {
+  if (running || S.round) $('msg').textContent = `${fmt(S.games)} practice games in ${time(S.secs)}. ${S.better ? `${S.better} new best bot${S.better > 1 ? 's' : ''} found.` : 'No new best bot yet.'} ${last}${saveOk ? '' : ' This browser won’t keep progress by itself, so use “Save bot to a file” before you close the page.'}`;
+  $('rows').innerHTML = S.log.map(r => `<tr><td>${fmt(r.games)}</td><td>${r.small.toFixed(2)}×</td><td>${r.big.toFixed(2)}×</td></tr>`).join('') || '<tr><td colspan="3">No results yet</td></tr>'; draw();
+}
+function draw() {
+  const W = Math.max(300, $('plot').clientWidth), H = 260, L = 36, R = 16, T = 12, B = 36, d = S.log, top = Math.max(1.6, ...d.flatMap(r => [r.small, r.big])) + .1, lo = Math.min(.8, ...d.flatMap(r => [r.small, r.big])), mx = Math.max(1, ...d.map(r => r.games));
+  const X = g => L + (W - L - R) * g / mx, Y = v => T + (H - T - B) * (1 - (v - lo) / (top - lo)); let s = '';
+  const st = top - lo > 3 ? 1 : top - lo > 1.5 ? .5 : .2; for (let v = Math.ceil(lo / st - 1e-9) * st; v <= top; v += st) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(1)}</text>`;
+  s += `<line x1="${L}" x2="${W - R}" y1="${Y(1)}" y2="${Y(1)}" stroke="var(--soft)" stroke-dasharray="4 4"/><text x="${W - R}" y="${Y(1) + 16}" text-anchor="end">Even share</text>`;
+  if (!d.length) s += `<text x="${(W + L) / 2}" y="${Y(1.3)}" text-anchor="middle">The first score appears a few minutes after you start</text>`; else s += `<text x="${L}" y="${H - 8}">0</text><text x="${W - R}" y="${H - 8}" text-anchor="end">${fmt(mx)} practice games</text>`;
+  for (const [k, c] of [['small', 'var(--s1)'], ['big', 'var(--s2)']]) { s += `<polyline fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" points="${d.map(r => X(r.games) + ',' + Y(r[k])).join(' ')}"/>`; if (d.length < 40) for (const r of d) s += `<circle cx="${X(r.games)}" cy="${Y(r[k])}" r="4" fill="${c}" stroke="var(--panel)" stroke-width="2"/>`; }
+  $('plot').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Best bot's wins as a multiple of an even share, by practice games. The same numbers are in the table below."><line id="hair" y1="${T}" y2="${H - B}" stroke="var(--soft)" visibility="hidden"/>${s}</svg>`;
+  const svg = $('plot').firstChild, tip = $('tip'); svg.onpointerleave = () => { tip.hidden = true; $('hair').setAttribute('visibility', 'hidden'); };
+  svg.onpointermove = e => { if (!d.length) return; const q = svg.getBoundingClientRect(), x = (e.clientX - q.left) * W / q.width, r = d.reduce((a, c) => Math.abs(X(c.games) - x) < Math.abs(X(a.games) - x) ? c : a); $('hair').setAttribute('x1', X(r.games)); $('hair').setAttribute('x2', X(r.games)); $('hair').setAttribute('visibility', 'visible'); tip.hidden = false; tip.innerHTML = `${fmt(r.games)} games<br>4 players ${r.small.toFixed(2)}×<br>6 players ${r.big.toFixed(2)}×`; const px = X(r.games) * q.width / W + 24; tip.style.top = '56px'; tip.style.left = Math.min(px, $('chart').clientWidth - tip.offsetWidth - 8) + 'px'; };
+}
+function busy(on) { running = on; $('go').textContent = on ? 'Pause' : 'Start training'; for (const k of ['cores', 'open', 'reset']) $(k).disabled = on; }
+async function train() {
+  busy(true); const mine = pool = makePool(+$('cores').value); $('big').textContent = 'Training'; try { lock = await navigator.wakeLock?.request('screen'); } catch { lock = null; }
+  const scale = window.QUICK || 1; let t = performance.now(), saved = t; const tick = () => { const n = performance.now(); S.secs += (n - t) / 1000; t = n; };
+  try {
+    if (!S.log.length) { $('big').textContent = 'Scoring the starting bot'; await trainScore(S, mine, scale); tick(); store(); show(); }
+    while (pool === mine) {
+      if (S.round % CHECK === CHECK - 1) { $('big').textContent = 'Testing the learner against the best bot'; await trainRound(S, N, mine); const r = await trainCheck(S, mine, scale); last = r.won ? 'The last check found a new best bot.' : `Last check: the learner won ${r.small.toFixed(2)}× an even share with 4 players and ${r.big.toFixed(2)}× with 6 against the best bot. Not enough to replace it.`; tick(); store(); saved = t; }
+      else { $('big').textContent = `Training, next test in ${CHECK - 1 - S.round % CHECK} rounds`; await trainRound(S, N, mine); tick(); if (t - saved > 6e4) { store(); saved = t; } }
+      show();
+    }
+  } catch (e) { if (pool === mine) { stop(); $('big').textContent = 'Training stopped'; $('msg').textContent = `Something went wrong: ${e.message}. Press Start training to carry on from the last save.`; try { const t = localStorage.getItem(KEY); if (t) S = trainLoad(t, N); } catch {} } }
+}
+function stop() { const p = pool; pool = null; if (p) p.stop(); lock?.release?.(); lock = null; busy(false); }
+$('go').onclick = () => { if (!running) return train(); stop(); store(); $('big').textContent = 'Paused'; show(); };
+$('save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([trainPack(S)], { type: 'application/json' })); a.download = `catan-bot-${Math.round(S.games / 1000)}k.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+$('open').onclick = () => $('file').click();
+$('file').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { S = trainLoad(await f.text(), N); last = ''; store(); show(); $('big').textContent = 'Bot opened. Ready to carry on'; } catch (x) { $('big').textContent = 'Couldn’t open that file'; $('msg').textContent = x.message; } };
+$('reset').onclick = () => { if (!confirm('Start over? This throws away all training saved on this page. Save the bot to a file first if you want to keep it.')) return; S = fresh(); last = ''; store(); show(); $('big').textContent = 'Ready to train'; };
+document.addEventListener('visibilitychange', async () => { if (running && !document.hidden) try { lock = await navigator.wakeLock?.request('screen'); } catch {} });
+addEventListener('beforeunload', e => { if (running) { store(); if (!saveOk) e.preventDefault(); } }); addEventListener('resize', draw);
+const cores = navigator.hardwareConcurrency || 4; $('cores').innerHTML = Array.from({ length: cores }, (_, i) => `<option${i + 1 === Math.max(1, cores - 1) ? ' selected' : ''}>${i + 1}</option>`).join(''); show();
+</script>
+</body>
+</html>
